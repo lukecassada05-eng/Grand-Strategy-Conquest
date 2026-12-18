@@ -5,6 +5,7 @@ import { km, findPath } from './util.js';
 import { devOf, isLand, mod, log, setCtrl, atWarWith, enemiesOf, friendsOf, provsOf } from './core.js';
 import { addWarScore } from './diplomacy.js';
 import { rebelKind } from './realms.js';
+import { transportCap, seaBlocked, blockaded } from './navy.js';
 
 const C = CONFIG.military;
 
@@ -59,7 +60,9 @@ export function moveArmy(S, a, dest) {
   const pass = id => canEnter(S, a.owner, id);
   pass.land = pass;
   const n = S.nations[a.owner];
-  pass.sea = !!n && n.tech.dip >= 4 && provsOf(S, a.owner).some(id => S.provinces[id].coast);
+  // crossing the sea needs transports (each carries 2 regiments) and no stronger hostile fleet in the way
+  pass.sea = !!n && transportCap(S, a.owner) * 2 >= a.regs.length;
+  pass.seaOk = id => !seaBlocked(S, a.owner, id);
   const path = findPath(S, a.loc, dest, pass);
   if (!path) return false;
   a.path = path; a.prog = 0; return true;
@@ -225,7 +228,7 @@ function siegeDay(S) {
       const art = list.reduce((s, a) => s + a.regs.filter(r => r.type === 'art').length, 0);
       const by = S.nations[list[0].owner];
       const momentum = (by ? mod(by, 'siege') : 0) + list.reduce((s, a) => Math.max(s, (a.general?.siege || 0) * 0.03), 0);
-      const chance = fort === 0 ? 1 : Math.min(0.8, 0.1 + 0.08 * p.siege.progress + 0.03 * Math.min(art, 12) / fort + momentum - 0.03 * fort);
+      const chance = fort === 0 ? 1 : Math.min(0.8, 0.1 + 0.08 * p.siege.progress + 0.03 * Math.min(art, 12) / fort + momentum - 0.03 * fort + (blockaded(S, p, list[0].owner) ? 0.08 : 0));
       p.siege.progress++;
       if (S.rng() < chance) {
         const owner = list[0].owner; const newCtrl = friendsOf(S, owner).has(p.own) && !owner.startsWith('REB') ? p.own : owner;
@@ -237,8 +240,18 @@ function siegeDay(S) {
   for (const p of S.provinces) if (p && p.siege && !occupiers.has(p.id)) p.siege = null;
 }
 
+// ---------- supply ----------
+// regiments a province can feed: grows with development; terrain and friendly land matter
+export function supplyLimit(S, p, tag) {
+  const t = p.t, tf = t === 'mountains' ? 0.7 : t === 'desert' || t === 'tundra' ? 0.6 : t === 'farmlands' ? 1.3 : t === 'grasslands' ? 1.1 : ['hills', 'forest', 'marsh', 'jungle'].includes(t) ? 0.85 : 1;
+  const friendly = p.own === tag || p.ctrl === tag || (p.own && S.nations[tag]?.allies?.includes(p.own));
+  return Math.max(4, Math.round((5 + devOf(p) * 0.75) * tf * (friendly ? 1.4 : 1)));
+}
+function stackLoad(S) { const m = new Map(); for (const a of Object.values(S.armies)) { const k = a.loc + ':' + a.owner; m.set(k, (m.get(k) || 0) + a.regs.length); } return m; }
+
 // ---------- monthly: reinforce, attrition, morale ----------
 export function militaryMonth(S) {
+  S._load = null;
   for (const a of Object.values(S.armies)) {
     const n = S.nations[a.owner]; const p = S.provinces[a.loc];
     if (!n) { // rebels: slowly dissolve if they hold nothing
@@ -247,8 +260,10 @@ export function militaryMonth(S) {
     const st = unitStats(n);
     const atSea = p.k === 's';
     const friendly = p.own === a.owner || p.ctrl === a.owner;
-    const supply = atSea ? 999 : devOf(p) * 1.5 + (friendly ? 25 : 8);
-    let attr = ((friendly ? 0 : 0.01) + (a.regs.length > supply ? 0.005 * ((a.regs.length - supply) / supply) : 0)) * Math.max(0, 1 + mod(n, 'attrition'));
+    const supply = atSea ? 999 : supplyLimit(S, p, a.owner), load = (S._load ||= stackLoad(S)).get(a.loc + ':' + a.owner) || a.regs.length;
+    const over = Math.max(0, load - supply) / Math.max(1, supply);
+    let attr = (atSea ? 0.01 : (friendly ? 0 : 0.01) + (over > 0 ? Math.min(0.04, 0.005 + over * 0.02) : 0)) * Math.max(0, 1 + mod(n, 'attrition'));
+    a.attrition = attr;
     for (const r of a.regs) {
       r.str *= 1 - attr;
       if (!a.battle) {

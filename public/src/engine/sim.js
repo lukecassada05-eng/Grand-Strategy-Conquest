@@ -3,6 +3,7 @@ import { CONFIG } from '../data/config.js';
 import { addDay, makeRng } from './util.js';
 import { indexOwners, alive, log, devOf, atWarWith, setOwner, provsOf, invalidate, mod } from './core.js';
 import { economyMonth, techCost, devCost, startColony, colonistsOf, coloniesActive, buildingCost } from './economy.js';
+import * as ECO from './economy.js';
 import { militaryDay, militaryMonth, recruit, moveArmy, newArmy, menOf } from './military.js';
 import { diplomacyMonth, diplomacyYear, declareWar, casusBelli, makePeace, buildDemand, acceptsPeace, aiAcceptsAlliance, makeAlliance, breakAlliance, joinWar, warScore, hasTruce, emperorElection, integrate } from './diplomacy.js';
 import { aiNationMonth, aiArmies } from './ai.js';
@@ -12,6 +13,7 @@ import { rankGreatPowers, pickRivals, rulersMonth, historyYear, spawnsYear, reli
 import * as SC from './statecraft.js';
 import * as RL from './realms.js';
 import * as DC from './decisions.js';
+import * as NV from './navy.js';
 
 export function initGame(S) {
   indexOwners(S);
@@ -19,6 +21,7 @@ export function initGame(S) {
   for (const n of Object.values(S.nations)) SC.initStatecraft(n);
   for (const p of S.provinces) if (p && p.own) p.orig = p.own;
   RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S);
+  NV.initNavies(S);
   invalidate(S);
   ideasYear(S); economyMonth(S); rankGreatPowers(S); pickRivals(S); historyYear(S);
   const startGold = Object.fromEntries(alive(S).map(n => [n.tag, n.treasury]));
@@ -41,14 +44,14 @@ export function initGame(S) {
 
 export function tick(S) {
   addDay(S.date); S.day++; invalidate(S);
-  militaryDay(S);
-  aiArmies(S);
+  militaryDay(S); NV.navyDay(S);
+  aiArmies(S); NV.aiFleets(S);
   // AI nations act on a staggered day of the month
   for (const n of alive(S)) if ((n.tag.charCodeAt(0) + n.tag.charCodeAt(1) * 3 + n.tag.charCodeAt(2)) % 28 + 1 === S.date.d) aiNationMonth(S, n);
   if (S.date.d === 1) {
     economyMonth(S); militaryMonth(S); diplomacyMonth(S); missionsMonth(S); eventsMonth(S); rulersMonth(S); religionMonth(S);
     for (const n of alive(S)) { SC.estatesMonth(S, n); SC.missionaryMonth(S, n); SC.diplomacyExtrasMonth(S, n); }
-    RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S); RL.rebelsMonth(S); DC.decisionsMonth(S);
+    RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S); RL.rebelsMonth(S); DC.decisionsMonth(S); NV.navyMonth(S);
     if (S.date.m % 6 === 1) for (const n of alive(S)) SC.refreshIdeaMods(S, n);
     if (S.date.m === 1) { ideasYear(S); SC.generalsYear(S); diplomacyYear(S); rankGreatPowers(S); pickRivals(S); historyYear(S); spawnsYear(S); }
   }
@@ -100,6 +103,15 @@ export const act = {
   curia: S => RL.investCuria(S, S.nations[S.player]),
   excommunicate: (S, tag) => RL.excommunicate(S, S.nations[S.player], tag),
   decision: (S, id) => DC.takeDecision(S, S.nations[S.player], id),
+  buildShip: (S, pid, type, count = 1) => NV.buildShips(S, S.nations[S.player], pid, type, count),
+  moveFleet: (S, fid, pid) => { const f = S.fleets[fid]; if (!f || f.owner !== S.player) return 'No fleet'; return NV.moveFleet(S, f, pid); },
+  splitFleet: (S, fid) => { const f = S.fleets[fid]; if (!f || f.ships.length < 2 || f.battle) return 'Cannot split'; NV.newFleet(S, f.owner, f.loc, f.ships.splice(0, Math.floor(f.ships.length / 2))); return null; },
+  mergeFleets: (S, fid) => { const f = S.fleets[fid]; for (const g of Object.values(S.fleets)) if (g !== f && g.owner === f.owner && g.loc === f.loc && !g.battle) { f.ships.push(...g.ships); delete S.fleets[g.id]; } return null; },
+  scuttle: (S, fid) => { const f = S.fleets[fid]; if (f?.owner === S.player) delete S.fleets[fid]; return null; },
+  takeLoan: S => { const n = S.nations[S.player]; if (n.loans.length >= 10) return 'No banker will lend more'; const amt = Math.max(50, Math.round((n.income?.gross || 5) * 12 * 0.4)); n.loans.push({ amt, rate: CONFIG.economy.loanInterest + mod(n, 'interest') }); n.treasury += amt; return null; },
+  repayLoan: S => { const n = S.nations[S.player], l = n.loans[0]; if (!l) return 'No loans'; if (n.treasury < l.amt) return `Needs ${l.amt} ducats`; n.treasury -= l.amt; n.loans.shift(); return null; },
+  embrace: (S, inst) => ECO.embrace(S, S.nations[S.player], inst),
+  merchant: (S, node, mode) => ECO.setMerchant(S, S.nations[S.player], node, mode),
   general: (S, armyId) => SC.recruitGeneral(S, S.nations[S.player], S.armies[armyId]),
   mercs(S, pid, count) { const n = S.nations[S.player], p = S.provinces[pid]; if (p.own !== n.tag || p.ctrl !== n.tag) return 'Must be our province'; const c = SC.mercCost(n, count); if (n.treasury < c) return `Need ${c} ducats`; n.treasury -= c; const regs = Array.from({ length: count }, (_, i) => ({ type: i % 4 === 3 ? 'cav' : 'inf', str: 1000, morale: 3, merc: true })); const ex = Object.values(S.armies).find(x => x.owner === n.tag && x.loc === pid && !x.battle); if (ex) ex.regs.push(...regs); else newArmy(S, n.tag, pid, regs); S._agg = null; return null; },
   missionary: (S, pid) => SC.sendMissionary(S, S.nations[S.player], pid),
@@ -114,7 +126,7 @@ export const act = {
 
 // ---------------- save / load ----------------
 export function serialize(S) {
-  const { rng, dirty, byOwner, _c, ...rest } = S;
+  const { rng, dirty, byOwner, _c, _agg, _tgt, _load, ...rest } = S;
   return JSON.stringify({ ...rest, rngState: rng.state() });
 }
 export function deserialize(json) {

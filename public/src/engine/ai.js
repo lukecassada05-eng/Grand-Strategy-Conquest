@@ -7,11 +7,13 @@ import { CONFIG } from '../data/config.js';
 import { km } from './util.js';
 import { devOf, isLand, provsOf, mod, alive, atWar, atWarWith, enemiesOf, warsOf, opinion, armyStrength, potentialStrength, neighbours, distTags, subjectsOf, log, areaShare } from './core.js';
 import { recruit, moveArmy, menOf, canEnter, canRecruit, unitStats, newArmy } from './military.js';
+import { aiMerchants } from './economy.js';
 import { techCost, devCost, forceLimit, regimentsOf, upkeep, startColony, coloniesActive, colonistsOf, BUILDINGS, buildingCost, canBuild, advisorPrice } from './economy.js';
 import { casusBelli, declareWar, hasTruce, warScore, buildDemand, acceptsPeace, makePeace, makeAlliance, breakAlliance, aiAcceptsAlliance } from './diplomacy.js';
 import { missionTargets, missionTagTargets } from './missions.js';
 import { aiStatecraft, mercCost } from './statecraft.js';
 import { hreForbidsWar } from './realms.js';
+import { aiNavy } from './navy.js';
 
 const COL_PREF = {
   POR: ['west_africa_coast', 'guinea_coast', 'cape', 'brazil_coast', 'swahili_coast', 'goa', 'malacca'],
@@ -23,6 +25,8 @@ export function aiNationMonth(S, n) {
   if (n.tag === S.player || !n.alive) return;
   economy(S, n);
   if (n.dev >= 80 || S.date.m % 3 === 0) aiStatecraft(S, n);
+  aiNavy(S, n);
+  if (S.date.m === 2 && n.dev > 40) aiMerchants(S, n);
   military(S, n);
   if (S.rng() < 0.15) diplomacy(S, n);
   colonize(S, n);
