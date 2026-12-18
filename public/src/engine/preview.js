@@ -1,0 +1,66 @@
+// Describes in plain words what an event option, peace deal or call to arms will do,
+// by running the option against a copy of the nation with a recording effects helper.
+import { EVENTS } from '../data/events.js';
+import { makeEffects } from './effects.js';
+
+const FX_NAMES = {
+  tax: 'Tax income', production: 'Production income', trade: 'Trade power', morale: 'Army morale', discipline: 'Discipline',
+  manpower: 'Manpower', unrest: 'Unrest', colonists: 'Colonists', colonialRange: 'Colonial range', fort: 'Fort level',
+  siege: 'Siege ability', ae: 'Aggressive expansion', forceLimit: 'Force limit', techCost: 'Technology cost', interest: 'Interest',
+  devCost: 'Development cost', buildCost: 'Building cost', advisorCost: 'Advisor cost', upkeep: 'Army upkeep', recruitCost: 'Recruitment cost',
+  coreTime: 'Core-creation time', stabCost: 'Stability cost', infantry: 'Infantry combat ability', cavalry: 'Cavalry combat ability',
+  artillery: 'Artillery combat ability', movement: 'Movement speed', attrition: 'Attrition', reinforce: 'Reinforcement speed',
+  warExhaustion: 'Monthly war exhaustion', missionary: 'Missionary strength', prestigeYearly: 'Yearly prestige', diploRep: 'Diplomatic reputation',
+  allies: 'Alliance slots', colonistGrowth: 'Colony growth', admPts: 'Monthly ADM', dipPts: 'Monthly DIP', milPts: 'Monthly MIL', generalPips: 'General skill',
+};
+const BAD_WHEN_UP = new Set(['unrest', 'ae', 'techCost', 'interest', 'devCost', 'buildCost', 'advisorCost', 'upkeep', 'recruitCost', 'coreTime', 'stabCost', 'attrition', 'warExhaustion']);
+export function fxText(fx) {
+  return Object.entries(fx).filter(([, v]) => v).map(([k, v]) => {
+    const pct = Math.abs(v) < 1 && !['unrest', 'colonists', 'fort', 'forceLimit', 'colonialRange', 'allies', 'admPts', 'dipPts', 'milPts', 'generalPips', 'diploRep', 'prestigeYearly'].includes(k);
+    const val = pct ? `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%` : `${v > 0 ? '+' : '−'}${Math.abs(Math.round(v * 10) / 10)}`;
+    return { text: `${FX_NAMES[k] || k} ${val}`, good: (v > 0) !== BAD_WHEN_UP.has(k) };
+  });
+}
+const months = m => (m >= 24 ? `${Math.round(m / 12)} years` : `${m} months`);
+
+export function describeOption(S, tag, eventId, k) {
+  const ev = EVENTS.find(e => e.id === eventId); const real = S.nations[tag]; if (!ev || !real) return [];
+  const n = structuredClone(real); const lines = [];
+  const add = (text, good) => lines.push({ text, good });
+  const R = makeEffects(S); const nm = t => S.nations[t]?.name || t;
+  const E = {
+    ...R,
+    gold: (x, a) => { n.treasury += a; }, prestige: (x, a) => { n.prestige += a; }, stab: (x, a) => { n.stab = Math.max(-3, Math.min(3, n.stab + a)); },
+    points: (x, c, a) => { n.pts[c] += a; }, manpower: (x, f) => { n.manpower *= 1 + f; },
+    mod: (x, name, m, fx) => { const parts = fxText(fx); add(`“${name}” for ${months(m)}: ${parts.map(p => p.text).join(', ')}`, parts.every(p => p.good) ? true : parts.every(p => !p.good) ? false : null); },
+    loan: (x, rate) => add(`Take a loan of about ${Math.max(100, Math.round((real.income?.gross || 5) * 12))} ducats at ${Math.round(rate * 100)}% interest`, null),
+    devCapital: (x, a) => add(`Capital production development ${a > 0 ? '+' : '−'}${Math.abs(a)}`, a > 0),
+    independence: () => add(`Break free from ${nm(real.subjectOf)} and declare independence`, true),
+    union: (s, j) => add(`${nm(s)} and ${nm(j)} join in a personal union`, true),
+    integrate: (o, s) => add(`${nm(o)} absorbs ${nm(s)}`, true),
+    rename: (t, name) => add(`${nm(t)} becomes ${name}`, true),
+    inherit: (from, a, toA, b, toB) => add(`${nm(from)}'s lands are split: ${a.join(', ').replace('_', ' ')} to ${nm(toA)}, ${b.join(', ')} to ${nm(toB)}`, null),
+    reformation: (x, rel) => add(x ? `Convert to ${rel} and start the Reformation around our capital` : 'The Reformation still begins, but without our protection', null),
+  };
+  try { ev.options[k].fx(S, n, E); } catch (e) { add('Effects could not be previewed', null); }
+  const d = (a, b) => Math.round((a - b) * 10) / 10;
+  if (d(n.treasury, real.treasury)) add(`${d(n.treasury, real.treasury) > 0 ? 'Gain' : 'Lose'} ${Math.abs(Math.round(n.treasury - real.treasury))} ducats`, n.treasury > real.treasury);
+  if (n.stab !== real.stab) add(`Stability ${n.stab > real.stab ? '+' : '−'}${Math.abs(n.stab - real.stab)}`, n.stab > real.stab);
+  if (d(n.prestige, real.prestige)) add(`Prestige ${n.prestige > real.prestige ? '+' : '−'}${Math.abs(Math.round(n.prestige - real.prestige))}`, n.prestige > real.prestige);
+  if (Math.abs(n.manpower - real.manpower) >= 1) add(`${n.manpower > real.manpower ? 'Gain' : 'Lose'} ${Math.abs(Math.round(n.manpower - real.manpower)).toLocaleString()} manpower`, n.manpower > real.manpower);
+  if (d(n.warExhaustion, real.warExhaustion)) add(`War exhaustion ${n.warExhaustion > real.warExhaustion ? '+' : '−'}${Math.abs(d(n.warExhaustion, real.warExhaustion))}`, n.warExhaustion < real.warExhaustion);
+  for (const c of ['adm', 'dip', 'mil']) if (n.pts[c] !== real.pts[c]) add(`${{ adm: 'Administrative', dip: 'Diplomatic', mil: 'Military' }[c]} power ${n.pts[c] > real.pts[c] ? '+' : '−'}${Math.abs(Math.round(n.pts[c] - real.pts[c]))}`, n.pts[c] > real.pts[c]);
+  if (!lines.length) lines.push({ text: 'No effect', good: null });
+  return lines;
+}
+
+export function describePopup(S, p) {
+  if (p.type === 'event') return p.options.map((_, k) => describeOption(S, p.tag, p.id, k));
+  if (p.type === 'peace') {
+    const provs = p.demand?.provinces || [];
+    const list = provs.length ? provs.map(c => `${S.provinces[c.id].name} → ${S.nations[c.to]?.name}`).join(', ') : 'No land changes hands';
+    return [[{ text: list, good: p.offer ? true : provs.length ? false : null }, { text: 'The war ends; 5-year truce with every enemy', good: null }], [{ text: 'The war continues', good: null }]];
+  }
+  if (p.type === 'call') return [[{ text: 'Join the war on our ally\'s side', good: null }, { text: 'Our armies may enter enemy land; their armies may attack ours', good: false }], [{ text: 'Prestige −10', good: false }, { text: 'The alliance is broken', good: false }]];
+  return [[]];
+}

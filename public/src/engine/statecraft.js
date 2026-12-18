@@ -1,0 +1,199 @@
+// Ideas, national ideas, policies, estates, diplomatic actions, generals, mercenaries, missionaries.
+// Everything feeds the shared modifier list (n.mods), so effects reach the economy and combat code.
+import { IDEA_GROUPS, IDEA_SLOT_TECH, ideaCost, POLICIES, MAX_POLICIES, AI_GROUP_ORDER } from '../data/ideagroups.js';
+import { nationalIdeasFor } from '../data/ideas.js';
+import { mod, addMod, log, alive, provsOf, devOf, opinion, atWarWith, distTags } from './core.js';
+
+// ---------------- ideas ----------------
+export function initStatecraft(n) {
+  n.ideas ||= { groups: [], policies: [] };
+  n.estates ||= { clergy: { loyalty: 50, influence: 30, priv: [] }, nobility: { loyalty: 50, influence: 40, priv: [] }, burghers: { loyalty: 50, influence: 30, priv: [] } };
+  n.improved ||= {}; n.marriages ||= []; n.guarantees ||= []; n.access ||= [];
+}
+export const ideaSlots = n => IDEA_SLOT_TECH.filter(t => n.tech.adm >= t).length;
+export const ideasTaken = n => n.ideas.groups.reduce((s, g) => s + g.taken, 0);
+export const nationalUnlocked = n => Math.min(7, Math.floor(ideasTaken(n) / 3));
+
+export function refreshIdeaMods(S, n) {
+  initStatecraft(n);
+  n.mods = n.mods.filter(m => !m.src);
+  const push = (name, fx, src) => { if (Object.keys(fx).length) n.mods.push({ name, until: 1e9, fx, src }); };
+  const ni = nationalIdeasFor(n), un = nationalUnlocked(n);
+  const nat = { ...ni.traditions };
+  ni.ideas.slice(0, un).forEach(i => { for (const [k, v] of Object.entries(i.fx)) nat[k] = (nat[k] || 0) + v; });
+  if (un >= 7) for (const [k, v] of Object.entries(ni.ambition)) nat[k] = (nat[k] || 0) + v;
+  push(ni.name, nat, 'national');
+  const grp = {};
+  for (const g of n.ideas.groups) { const G = IDEA_GROUPS[g.id]; G.ideas.slice(0, g.taken).forEach(i => { for (const [k, v] of Object.entries(i.fx)) grp[k] = (grp[k] || 0) + v; }); if (g.taken >= 7) for (const [k, v] of Object.entries(G.bonus)) grp[k] = (grp[k] || 0) + v; }
+  push('Idea groups', grp, 'groups');
+  const pol = {};
+  for (const id of n.ideas.policies) { const p = POLICIES.find(x => x.id === id); if (p) for (const [k, v] of Object.entries(p.fx)) pol[k] = (pol[k] || 0) + v; }
+  push('Policies', pol, 'policies');
+  const est = estateFx(n); push('Estates', est, 'estates');
+}
+export function pickGroup(S, n, id) {
+  initStatecraft(n);
+  if (!IDEA_GROUPS[id] || n.ideas.groups.some(g => g.id === id)) return 'Already chosen';
+  if (n.ideas.groups.length >= ideaSlots(n)) return 'No free idea slot (more come with administrative technology)';
+  n.ideas.groups.push({ id, taken: 0 }); refreshIdeaMods(S, n); return null;
+}
+export function buyIdea(S, n, id) {
+  const g = n.ideas.groups.find(x => x.id === id); if (!g || g.taken >= 7) return 'Nothing to buy';
+  const G = IDEA_GROUPS[id], cost = ideaCost(n, ideasTaken(n));
+  if (n.pts[G.cat] < cost) return `Need ${cost} ${G.cat.toUpperCase()}`;
+  n.pts[G.cat] -= cost; g.taken++;
+  const before = nationalUnlocked({ ideas: { groups: n.ideas.groups.map(x => x === g ? { ...x, taken: x.taken - 1 } : x) } });
+  refreshIdeaMods(S, n);
+  if (n.tag === S.player) { log(S, `Idea adopted: ${G.ideas[g.taken - 1].name}.`, n.tag); if (nationalUnlocked(n) > before) log(S, `National idea unlocked: ${nationalIdeasFor(n).ideas[nationalUnlocked(n) - 1].name}.`, n.tag); }
+  return null;
+}
+export const policiesAvailable = n => POLICIES.filter(p => [p.a, p.b].every(id => n.ideas.groups.some(g => g.id === id && g.taken >= 7)));
+export function togglePolicy(S, n, id) {
+  const p = POLICIES.find(x => x.id === id); if (!p) return 'Unknown policy';
+  if (n.ideas.policies.includes(id)) { n.ideas.policies = n.ideas.policies.filter(x => x !== id); refreshIdeaMods(S, n); return null; }
+  if (!policiesAvailable(n).includes(p)) return 'Complete both idea groups first';
+  if (n.ideas.policies.filter(x => POLICIES.find(q => q.id === x)?.cat === p.cat).length >= MAX_POLICIES) return `At most ${MAX_POLICIES} ${p.cat.toUpperCase()} policies`;
+  n.ideas.policies.push(id); refreshIdeaMods(S, n); return null;
+}
+
+// ---------------- estates ----------------
+export const ESTATES = {
+  clergy: { name: 'Clergy', good: { stabCost: -0.1, unrest: -1 }, bad: { unrest: 2, stabCost: 0.1 },
+    priv: [['tithes', 'Church Tithes', { tax: -0.05 }, 15, 10], ['schools', 'Church Schools', { techCost: -0.03 }, 10, 10], ['inquisition', 'Religious Courts', { missionary: 0.02 }, 10, 15]],
+    support: ['Ask for the Church\'s blessing', 'Stability +1'] },
+  nobility: { name: 'Nobility', good: { morale: 0.05, manpower: 0.1 }, bad: { manpower: -0.2, morale: -0.05 },
+    priv: [['officers', 'Noble Officer Corps', { generalPips: 1 }, 15, 10], ['serfdom', 'Strengthened Serfdom', { production: -0.05, manpower: 0.1 }, 20, 10], ['land_rights', 'Hereditary Land Rights', { tax: -0.05 }, 15, 15]],
+    support: ['Call the noble levies', '20% of max manpower'] },
+  burghers: { name: 'Burghers', good: { production: 0.1, trade: 0.05 }, bad: { tax: -0.15, production: -0.05 },
+    priv: [['charters', 'Town Charters', { production: 0.05, tax: -0.05 }, 15, 10], ['monopoly', 'Trade Monopolies', { trade: 0.05, interest: 0.01 }, 10, 15], ['councils', 'Seats in the Council', { advisorCost: -0.1 }, 10, 10]],
+    support: ['Ask the guilds for a loan', '6 months of income, interest-free'] },
+};
+function estateFx(n) {
+  const out = {};
+  const add = fx => { for (const [k, v] of Object.entries(fx)) out[k] = (out[k] || 0) + v; };
+  for (const [k, E] of Object.entries(ESTATES)) {
+    const e = n.estates[k];
+    if (e.loyalty >= 60) add(E.good); else if (e.loyalty < 30) add(E.bad);
+    for (const id of e.priv) { const p = E.priv.find(x => x[0] === id); if (p) add(p[2]); }
+  }
+  return out;
+}
+export function estatesMonth(S, n) {
+  initStatecraft(n);
+  for (const [k, E] of Object.entries(ESTATES)) {
+    const e = n.estates[k];
+    const privLoy = e.priv.reduce((s, id) => s + (E.priv.find(x => x[0] === id)?.[3] || 0), 0);
+    const privInf = e.priv.reduce((s, id) => s + (E.priv.find(x => x[0] === id)?.[4] || 0), 0);
+    const target = 45 + privLoy - Math.max(0, n.stab) * -2 + (n.stab < 0 ? -10 : 0);
+    e.loyalty += (Math.min(100, target) - e.loyalty) * 0.03;
+    const infTarget = (k === 'nobility' ? 40 : 30) + privInf;
+    e.influence += (Math.min(100, infTarget) - e.influence) * 0.03;
+    if (e.influence > 80 && e.loyalty < 40 && S.rng() < 0.01) {
+      n.stab = Math.max(-3, n.stab - 2); e.influence -= 20;
+      if (n.tag === S.player) S.popups.push({ type: 'info', title: `${E.name} Revolt`, text: `The ${E.name.toLowerCase()} have defied the crown. Stability −2.` });
+    }
+  }
+}
+export function grantPrivilege(S, n, estate, id) {
+  const e = n.estates[estate]; if (!e || e.priv.includes(id)) return 'Already granted';
+  e.priv.push(id); e.loyalty = Math.min(100, e.loyalty + 10); refreshIdeaMods(S, n); return null;
+}
+export function revokePrivilege(S, n, estate, id) {
+  const e = n.estates[estate]; if (!e?.priv.includes(id)) return 'Not granted';
+  e.priv = e.priv.filter(x => x !== id); e.loyalty = Math.max(0, e.loyalty - 20); refreshIdeaMods(S, n); return null;
+}
+export function estateSupport(S, n, estate) {
+  const e = n.estates[estate]; if (!e) return 'Unknown estate';
+  if ((e.lastSupport || -1e9) + 3650 > S.day) return 'Asked too recently (once per 10 years)';
+  if (e.loyalty < 40) return 'Their loyalty is too low';
+  e.loyalty -= 20; e.lastSupport = S.day;
+  if (estate === 'clergy') n.stab = Math.min(3, n.stab + 1);
+  if (estate === 'nobility') n.manpower = Math.min(n.maxManpower * 1.2, n.manpower + n.maxManpower * 0.2);
+  if (estate === 'burghers') n.treasury += Math.max(30, (n.income?.gross || 5) * 6);
+  return null;
+}
+
+// ---------------- diplomatic actions ----------------
+export function improveRelations(S, n, tag) {
+  const T = S.nations[tag]; initStatecraft(T);
+  if (n.pts.dip < 30) return 'Need 30 DIP';
+  if ((T.improved[n.tag] || 0) >= 100) return 'Relations are already excellent';
+  n.pts.dip -= 30; T.improved[n.tag] = Math.min(100, (T.improved[n.tag] || 0) + 25); return null;
+}
+const relGroup = r => ({ catholic: 'c', protestant: 'c', reformed: 'c', orthodox: 'c', coptic: 'c', sunni: 'm', shiite: 'm' }[r] || r);
+export function royalMarriage(S, n, tag) {
+  const T = S.nations[tag]; initStatecraft(T);
+  if (n.marriages.includes(tag)) return 'Already married';
+  if (relGroup(n.rel) !== relGroup(T.rel)) return 'Royal marriages need related faiths';
+  if (n.gov !== 'monarchy' || T.gov !== 'monarchy') return 'Both must be monarchies';
+  if (T.tag !== S.player && opinion(S, tag, n.tag) < 0) return `${T.name} refuses the match`;
+  n.marriages.push(tag); T.marriages.push(n.tag); return null;
+}
+export function guarantee(S, n, tag) {
+  if (n.guarantees.includes(tag)) { n.guarantees = n.guarantees.filter(t => t !== tag); return null; }
+  if (n.guarantees.length >= 3) return 'At most 3 guarantees';
+  n.guarantees.push(tag); const T = S.nations[tag]; initStatecraft(T); T.improved[n.tag] = Math.min(100, (T.improved[n.tag] || 0) + 20); return null;
+}
+export function requestAccess(S, n, tag) {
+  const T = S.nations[tag]; if (n.access.includes(tag)) return 'Already have access';
+  if (T.tag !== S.player && opinion(S, tag, n.tag) < 0) return `${T.name} refuses military access`;
+  n.access.push(tag); return null;
+}
+export const marriageOpinion = (A, B) => (A.marriages?.includes(B.tag) ? 25 : 0) + (A.improved?.[B.tag] || 0) * 0.5;
+
+// ---------------- generals ----------------
+const GENERAL_NAMES = ['Gonzalo', 'Jan', 'Matthias', 'Gustav', 'Mehmed', 'Ahmad', 'Wilhelm', 'Henri', 'Ivan', 'Jacques', 'Miklós', 'Stefan', 'Hasan', 'Zhu', 'Oda', 'Ali', 'John', 'Alvaro', 'Piotr', 'Karl'];
+export function recruitGeneral(S, n, army) {
+  if (!army || army.owner !== n.tag) return 'No army';
+  if (army.general) return 'This army already has a general';
+  if (n.pts.mil < 50) return 'Need 50 MIL';
+  n.pts.mil -= 50;
+  const budget = 2 + Math.floor((n.armyTradition || 0) / 20) + mod(n, 'generalPips') + Math.floor(S.rng() * 4);
+  const g = { name: S.rng.pick(GENERAL_NAMES), fire: 0, shock: 0, man: 0, siege: 0, born: S.day };
+  for (let k = 0; k < budget; k++) { const r = S.rng(); const key = r < 0.33 ? 'fire' : r < 0.66 ? 'shock' : r < 0.9 ? 'man' : 'siege'; if (g[key] < 6) g[key]++; }
+  army.general = g; return null;
+}
+// ---------------- mercenaries ----------------
+export const mercCost = (n, count) => Math.round(18 * count * (1 + n.inflation));
+// ---------------- missionaries ----------------
+export function sendMissionary(S, n, pid) {
+  const p = S.provinces[pid]; if (p.own !== n.tag) return 'Not our province';
+  if (p.r === n.rel) return 'Already of our faith';
+  n.missionary = { prov: pid, progress: 0 }; return null;
+}
+export function missionaryMonth(S, n) {
+  const m = n.missionary; if (!m) return;
+  const p = S.provinces[m.prov]; if (!p || p.own !== n.tag || p.r === n.rel) { n.missionary = null; return; }
+  n.treasury -= 1;
+  m.progress += Math.max(0.01, 0.03 + mod(n, 'missionary') - devOf(p) * 0.001);
+  if (m.progress >= 1) { p.r = n.rel; n.missionary = null; if (n.tag === S.player) log(S, `${p.name} has converted to our faith.`, n.tag); }
+}
+
+// ---------------- AI ----------------
+export function aiStatecraft(S, n) {
+  initStatecraft(n);
+  // pick idea groups as slots open
+  const order = n.colonialFrom != null && S.date.y >= n.colonialFrom - 40 ? AI_GROUP_ORDER.colonial : AI_GROUP_ORDER[n.techGroup] || AI_GROUP_ORDER.default;
+  while (n.ideas.groups.length < ideaSlots(n)) { const id = order.find(g => !n.ideas.groups.some(x => x.id === g)) || Object.keys(IDEA_GROUPS).find(g => !n.ideas.groups.some(x => x.id === g)); if (!id || pickGroup(S, n, id)) break; }
+  // buy an idea when there is spare power (technology comes first: keep a reserve)
+  for (const g of n.ideas.groups) { if (g.taken >= 7) continue; const G = IDEA_GROUPS[g.id], cost = ideaCost(n, ideasTaken(n)); const onPace = n.tech[G.cat] >= 3 + (S.date.y - 1444) / 10; if (n.pts[G.cat] >= cost && (onPace || n.pts[G.cat] >= 950)) { buyIdea(S, n, g.id); break; } }
+  // policies: one per category if affordable
+  for (const p of policiesAvailable(n)) if (!n.ideas.policies.some(x => POLICIES.find(q => q.id === x)?.cat === p.cat)) togglePolicy(S, n, p.id);
+  // estates: keep them loyal, keep them in check
+  for (const [k, E] of Object.entries(ESTATES)) {
+    const e = n.estates[k];
+    if (e.loyalty < 35) { const p = E.priv.find(x => !e.priv.includes(x[0])); if (p) grantPrivilege(S, n, k, p[0]); }
+    else if (e.influence > 75 && e.priv.length) revokePrivilege(S, n, k, e.priv[e.priv.length - 1]);
+  }
+  // missionary
+  if (!n.missionary && n.treasury > 20) { let best = null, bd = 1e9; for (const id of provsOf(S, n.tag)) { const p = S.provinces[id]; if (p.r !== n.rel && !p.colony && devOf(p) < bd) { bd = devOf(p); best = id; } } if (best != null) sendMissionary(S, n, best); }
+  // generals for big armies
+  if (n.pts.mil > 400) { const a = Object.values(S.armies).filter(x => x.owner === n.tag && !x.general).sort((x, y) => y.regs.length - x.regs.length)[0]; if (a && a.regs.length >= 8) recruitGeneral(S, n, a); }
+  // royal marriages with allies
+  if (S.rng() < 0.1) for (const t of n.allies) { const T = S.nations[t]; if (T && !n.marriages.includes(t) && T.tag !== S.player) { royalMarriage(S, n, t); break; } }
+}
+
+// generals grow old and die
+export function generalsYear(S) {
+  for (const a of Object.values(S.armies)) if (a.general && S.day - a.general.born > 365 * 12 && S.rng() < 0.12) { if (a.owner === S.player) log(S, `General ${a.general.name} has died.`, a.owner); a.general = null; }
+}
