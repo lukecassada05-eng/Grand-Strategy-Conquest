@@ -113,15 +113,16 @@ function nationMonth(S, n) {
     const p = S.provinces[id]; const d = devOf(p); dev += d;
     if (p.colony) continue;
     if (p.k !== 'l') continue;
-    if (!occupied(p)) { tax += provinceTax(S, p, n); prod += provinceProd(S, p, n); }
+    const terr = n.states && p.sa != null && p.sa >= 0 && !n.states.includes(p.sa) ? 0.5 : 1; // territories yield half
+    if (!occupied(p)) { tax += provinceTax(S, p, n) * terr; prod += provinceProd(S, p, n) * terr; }
     if (p.g === 'gold') gold++;
-    mp += p.d[2] * E.manpowerPerDev * (1 + (p.bld.barracks ? 0.5 : 0) + (p.bld.training_fields ? 0.5 : 0)) * (1 - autonomy(p, n.tag));
+    mp += p.d[2] * E.manpowerPerDev * (1 + (p.bld.barracks ? 0.5 : 0) + (p.bld.training_fields ? 0.5 : 0)) * (1 - autonomy(p, n.tag)) * terr;
     forts += p.fort + (p.bld.fort ? 1 : 0);
     for (const i of p.inst) instDev[i] = (instDev[i] || 0) + d;
     // coring
     if (p.coreProgress && p.coreProgress.tag === n.tag && !occupied(p)) { if (++p.coreProgress.months >= E.coreYears * 12 * (1 + mod(n, 'coreTime'))) { p.cores.push(n.tag); p.coreProgress = null; } }
     // unrest
-    p.unrest = Math.max(0, (p.cores.includes(n.tag) ? 0 : 2) + (p.r !== n.rel ? 3 : 0) + n.warExhaustion * 0.5 - n.stab + mod(n, 'unrest') + (n.overextension || 0) * 0.05);
+    p.unrest = Math.max(0, (p.cores.includes(n.tag) ? 0 : 2) + (p.r !== n.rel ? 3 : 0) + n.warExhaustion * 0.5 - n.stab + mod(n, 'unrest') + (n.overextension || 0) * 0.05 - (terr < 1 ? 1 : 0));
   }
   n.dev = dev; n.nprov = ids.length;
   n.overextension = Math.max(0, ids.filter(id => !S.provinces[id].cores.includes(n.tag)).reduce((a, id) => a + devOf(S.provinces[id]), 0) - 0) / Math.max(dev, 1) * 100;
@@ -194,9 +195,14 @@ export function setMerchant(S, n, node, mode) {
   n.merch[node] = mode === 'collect' ? 'collect' : 'steer'; return null;
 }
 // our trade power and share in every node where we have any
+function tradeCache(S) { // one pass over all provinces, shared by every realm this month
+  if (S._tv && S._tv.key === S.date.y * 12 + S.date.m) return S._tv;
+  const tot = new Map(), by = new Map();
+  for (const p of S.provinces) { if (!isLand(p) || p.node === undefined || !p.own) continue; const t = tradePower(S, p, S.nations[p.own]); tot.set(p.node, (tot.get(p.node) || 0) + t); let m = by.get(p.own); if (!m) by.set(p.own, m = new Map()); m.set(p.node, (m.get(p.node) || 0) + t); }
+  return (S._tv = { key: S.date.y * 12 + S.date.m, tot, by });
+}
 export function tradeView(S, n) {
-  const pw = new Map(), tot = new Map();
-  for (const p of S.provinces) { if (!isLand(p) || p.node === undefined || !p.own) continue; const t = tradePower(S, p, S.nations[p.own]); tot.set(p.node, (tot.get(p.node) || 0) + t); if (p.own === n.tag) pw.set(p.node, (pw.get(p.node) || 0) + t); }
+  const c = tradeCache(S), tot = c.tot, pw = new Map(c.by.get(n.tag) || []);
   const home = S.provinces[n.capital].node; pw.set(home, (pw.get(home) || 0) + 10 + n.tech.dip);
   for (const nd of Object.keys(n.merch || {})) pw.set(+nd, ((pw.get(+nd) || 0) + 2) * 1.2);
   return [...pw].map(([i, p]) => ({ i, name: (S.nodes[i].name || S.nodes[i].id || 'node').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), power: p, share: p / Math.max(p, (tot.get(i) || 0) + (i === home ? 10 : 0)), value: S.nodes[i].value || 0, home: i === home, merchant: n.merch?.[i] })).sort((a, b) => b.value * b.share - a.value * a.share);

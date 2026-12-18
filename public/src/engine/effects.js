@@ -1,6 +1,6 @@
 // Effect helpers handed to event/mission scripts (the "E" argument).
 import { addMod, log, provsOf, atWarWith, setOwner, alive, areaShare, devOf, opinion, atWar } from './core.js';
-import { takeMandate } from './realms.js';
+import { takeMandate, news, greatSacrifice, shogunEnd } from './realms.js';
 import { integrate } from './diplomacy.js';
 
 export function makeEffects(S) {
@@ -21,22 +21,30 @@ export function makeEffects(S) {
     atWar: n => atWar(S, N(n).tag),
     opinion: (a, b) => opinion(S, a, b),
     takeMandate: n => takeMandate(S, N(n)),
+    news: (title, text, tag) => news(S, title, text, tag),
+    sacrifice: n => greatSacrifice(S, N(n)),
+    endShogunate: () => shogunEnd(S),
+    sellProvinces: (from, to, area, n, price) => { const F = S.nations[from], T = S.nations[to]; if (!F?.alive || !T?.alive) return 0; const ids = (S.areas[area] || []).filter(id => S.provinces[id].own === from).slice(0, n); for (const id of ids) { setOwner(S, id, to); S.provinces[id].cores.push(to); } T.treasury -= price; F.treasury += price; return ids.length; },
+    unionClaims: (tags) => { for (const t of tags) { const n = S.nations[t]; if (!n?.alive) continue; n.unionClaims = tags.filter(x => x !== t); } },
     moveCapital: (n, area) => { const x = N(n); const id = (S.areas[area] || []).find(i => S.provinces[i].own === x.tag); if (id != null) x.capital = id; },
     endWar: (a, b) => { const w = S.wars.find(w => (w.att.includes(a) && w.def.includes(b)) || (w.att.includes(b) && w.def.includes(a))); if (w) { S.wars = S.wars.filter(x => x !== w); for (const t of [...w.att, ...w.def]) for (const u of [...w.att, ...w.def]) if (S.nations[t]) S.nations[t].truces[u] = S.day + 365 * 5; S._c = null; } },
+    giveArea: (from, to, area) => { let k = 0; for (const id of S.areas[area] || []) if (S.provinces[id].own === from && S.nations[to]?.alive) { setOwner(S, id, to); k++; } return k; },
     claimArea: (n, area) => { const x = N(n); for (const id of S.areas[area] || []) { const p = S.provinces[id]; if (p.own !== x.tag && !p.claims.includes(x.tag)) p.claims.push(x.tag); } },
     imperialAuthority: d => { if (S.hre) S.hre.ia = Math.max(0, Math.min(100, S.hre.ia + d)); },
     owns: (n, area, pct = 0.8) => areaShare(S, N(n).tag, area) >= pct,
     isUnionJunior: (junior, senior) => S.nations[junior]?.alive && S.nations[junior].subjectOf === senior && S.nations[junior].subjectType === 'union',
     independence: n => { const x = N(n); const o = x.subjectOf; x.subjectOf = null; x.subjectType = null; log(S, `${x.name} has broken free of ${S.nations[o]?.name}.`, x.tag, true); },
-    union: (senior, junior) => { const j = S.nations[junior]; if (!j?.alive || j.tag === S.player) return; j.subjectOf = senior; j.subjectType = 'union'; j.subjectSince = 0; log(S, `${S.nations[senior].name} and ${j.name} are joined in a personal union.`, senior, true); },
+    union: (senior, junior) => { const j = S.nations[junior]; if (!j?.alive || j.tag === S.player) return; j.subjectOf = senior; j.subjectType = 'union'; j.subjectSince = 0; j.allies = []; news(S, 'A Personal Union', `The crowns of ${S.nations[senior].name} and ${j.name} are now worn by one ruler. ${j.name} becomes the junior partner in a personal union under ${S.nations[senior].name}.`, senior); },
     integrate: (o, s) => { if (S.nations[s]?.alive) integrate(S, o, s); },
     rename: (t, name, color) => { const n = S.nations[t]; if (!n) return; log(S, `${n.name} is now known as ${name}.`, t, true); n.name = name; if (color) n.color = color; for (const id of provsOf(S, t)) S.dirty.add(id); S.renamed = (S.renamed || 0) + 1; },
+    // The Burgundian inheritance: the heir's husband takes every Burgundian land; France keeps cores on the lands in its own kingdom
     inherit: (from, areasA, toA, areasB, toB) => {
-      for (const [areas, to] of [[areasA, toA], [areasB, toB]]) {
-        if (!S.nations[to]?.alive) continue;
-        for (const a of areas) for (const id of S.areas[a] || []) if (S.provinces[id].own === from) setOwner(S, id, to);
-      }
-      log(S, `The Burgundian inheritance has been divided.`, toA, true);
+      const B = S.nations[from], H = S.nations[toA]; if (!B?.alive || !H?.alive) return;
+      const ids = provsOf(S, from); const frenchPart = new Set(areasB.flatMap(a => S.areas[a] || []));
+      for (const id of ids) { setOwner(S, id, toA); const p = S.provinces[id]; if (!p.cores.includes(toA)) p.cores.push(toA); if (frenchPart.has(id) && S.nations[toB]?.alive && !p.cores.includes(toB)) p.cores.push(toB); }
+      for (const n of Object.values(S.nations)) if (n.subjectOf === from) n.subjectOf = toA;
+      B.alive = false;
+      news(S, 'The Burgundian Inheritance', `Mary of Burgundy has married into ${H.name}. The Low Countries, Burgundy and the rest of the Burgundian lands pass to ${H.name}${S.nations[toB]?.alive ? `. ${S.nations[toB].name} refuses to accept the loss and holds cores on the Burgundian lands within the kingdom of France` : ''}.`, toA);
     },
     reformation: (n, rel) => {
       const centre = n ? S.provinces[n.capital] : S.provinces[S.nations.SAX?.capital || 1];

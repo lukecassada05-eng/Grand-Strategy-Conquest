@@ -5,7 +5,7 @@ import { indexOwners, alive, log, devOf, atWarWith, setOwner, provsOf, invalidat
 import { economyMonth, techCost, devCost, startColony, colonistsOf, coloniesActive, buildingCost } from './economy.js';
 import * as ECO from './economy.js';
 import { militaryDay, militaryMonth, recruit, moveArmy, newArmy, menOf } from './military.js';
-import { diplomacyMonth, diplomacyYear, declareWar, casusBelli, makePeace, buildDemand, acceptsPeace, aiAcceptsAlliance, makeAlliance, breakAlliance, joinWar, warScore, hasTruce, emperorElection, integrate } from './diplomacy.js';
+import { diplomacyMonth, diplomacyYear, declareWar, casusBelli, makePeace, buildDemand, acceptsPeace, aiAcceptsAlliance, makeAlliance, breakAlliance, joinWar, warScore, hasTruce, emperorElection, integrate, peaceOptions, peaceAcceptance } from './diplomacy.js';
 import { aiNationMonth, aiArmies } from './ai.js';
 import { missionsMonth, completeMission, goalMet, treeOf } from './missions.js';
 import { eventsMonth, resolveEvent } from './events.js';
@@ -14,14 +14,19 @@ import * as SC from './statecraft.js';
 import * as RL from './realms.js';
 import * as DC from './decisions.js';
 import * as NV from './navy.js';
+import * as STATES from './states.js';
 
 export function initGame(S) {
   indexOwners(S);
   for (const n of Object.values(S.nations)) if (!S.byOwner.get(n.tag)?.size) n.alive = false; // realms the map left without land
   for (const n of Object.values(S.nations)) SC.initStatecraft(n);
   for (const p of S.provinces) if (p && p.own) p.orig = p.own;
+  // France claims the English holdings on the continent as its own (cores)
+  const isle = new Set([...(S.areas.england || []), ...(S.areas.england_north || []), ...(S.areas.scotland || []), ...(S.areas.ireland || [])]);
+  for (const p of S.provinces) if (p && p.own === 'ENG' && !isle.has(p.id) && p.ll[0] > -5 && p.ll[1] < 51.3 && p.ll[0] < 9 && !p.cores.includes('FRA')) p.cores.push('FRA');
+  STATES.initStates(S);
   RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S);
-  NV.initNavies(S);
+  NV.initNavies(S); RL.shogunInit(S);
   invalidate(S);
   ideasYear(S); economyMonth(S); rankGreatPowers(S); pickRivals(S); historyYear(S);
   const startGold = Object.fromEntries(alive(S).map(n => [n.tag, n.treasury]));
@@ -51,9 +56,9 @@ export function tick(S) {
   if (S.date.d === 1) {
     economyMonth(S); militaryMonth(S); diplomacyMonth(S); missionsMonth(S); eventsMonth(S); rulersMonth(S); religionMonth(S);
     for (const n of alive(S)) { SC.estatesMonth(S, n); SC.missionaryMonth(S, n); SC.diplomacyExtrasMonth(S, n); }
-    RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S); RL.rebelsMonth(S); DC.decisionsMonth(S); NV.navyMonth(S);
+    RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S); RL.rebelsMonth(S); RL.shogunMonth(S); RL.doomMonth(S); DC.decisionsMonth(S); NV.navyMonth(S);
     if (S.date.m % 6 === 1) for (const n of alive(S)) SC.refreshIdeaMods(S, n);
-    if (S.date.m === 1) { ideasYear(S); SC.generalsYear(S); diplomacyYear(S); rankGreatPowers(S); pickRivals(S); historyYear(S); spawnsYear(S); }
+    if (S.date.m === 1) { ideasYear(S); STATES.statesYear(S); SC.generalsYear(S); diplomacyYear(S); rankGreatPowers(S); pickRivals(S); historyYear(S); spawnsYear(S); }
   }
 }
 
@@ -68,7 +73,7 @@ export const act = {
   split(S, armyId) { const a = S.armies[armyId]; if (!a || a.regs.length < 2 || a.battle) return 'Cannot split'; const half = a.regs.splice(0, Math.floor(a.regs.length / 2)); newArmy(S, a.owner, a.loc, half); return null; },
   mergeHere(S, armyId) { const a = S.armies[armyId]; for (const b of Object.values(S.armies)) if (b !== a && b.owner === a.owner && b.loc === a.loc && !b.battle && !a.battle) { a.regs.push(...b.regs); delete S.armies[b.id]; } return null; },
   disband(S, armyId) { delete S.armies[armyId]; return null; },
-  declareWar(S, tag) { if (RL.hreForbidsWar(S, S.player, tag)) return 'The Perpetual Public Peace forbids war between princes of the Empire'; if (hasTruce(S, S.player, tag)) return 'We have a truce with them'; if (atWarWith(S, S.player, tag)) return 'Already at war'; declareWar(S, S.player, tag); return null; },
+  declareWar(S, tag) { if (RL.hreForbidsWar(S, S.player, tag)) return 'The Perpetual Public Peace forbids war between princes of the Empire'; if (RL.shogunForbidsWar(S, S.player, tag)) return 'The Shogun is strong: daimyos may not fight each other while his authority is 60 or more'; if (hasTruce(S, S.player, tag)) return 'We have a truce with them'; if (atWarWith(S, S.player, tag)) return 'Already at war'; declareWar(S, S.player, tag); return null; },
   ally(S, tag) { const n = S.nations[S.player]; if (n.allies.includes(tag)) { breakAlliance(S, S.player, tag); return null; } if (!aiAcceptsAlliance(S, S.player, tag)) return `${S.nations[tag].name} refuses.`; makeAlliance(S, S.player, tag); return null; },
   rival(S, tag) { const n = S.nations[S.player]; if (n.rivals.includes(tag)) n.rivals = n.rivals.filter(t => t !== tag); else { if (n.rivals.length >= 3) return 'Max 3 rivals'; n.rivals.push(tag); } return null; },
   fabricate(S, pid) { const n = S.nations[S.player], p = S.provinces[pid]; if (!p.own || p.own === n.tag || p.claims.includes(n.tag)) return 'Not possible'; if (!p.adj.some(j => S.provinces[j].own === n.tag)) return 'Must border us'; if (n.pts.dip < 50) return 'Need 50 DIP'; n.pts.dip -= 50; p.claims.push(n.tag); return null; },
@@ -82,6 +87,19 @@ export const act = {
     const chosen = full.provinces.filter(c => ids.includes(c.id)); const cost = chosen.reduce((s, c) => s + c.cost, 0);
     if (!acceptsPeace(S, w, side === 'att' ? 'def' : 'att', cost)) return 'They refuse these terms';
     makePeace(S, w, side, { provinces: chosen, cost }); return null;
+  },
+  peaceDeal(S, warId, provIds, itemKeys, concede) {
+    const w = S.wars.find(x => x.id === warId); if (!w) return 'No war';
+    const mySide = w.att[0] === S.player ? 'att' : w.def[0] === S.player ? 'def' : null; if (!mySide) return 'Only the war leader can negotiate';
+    const side = concede ? (mySide === 'att' ? 'def' : 'att') : mySide; // concede: the enemy is the winner
+    const o = peaceOptions(S, w, side);
+    const provinces = o.provinces.filter(c => provIds.includes(c.id)), items = o.items.filter(it => itemKeys.includes(it.type + ':' + (it.tag || 'x')));
+    const cost = provinces.reduce((s, c) => s + c.cost, 0) + items.reduce((s, it) => s + it.cost, 0);
+    if (!provinces.length && !items.length) return 'Choose at least one term';
+    if (cost > 100) return 'Terms cost more than 100% warscore';
+    if (concede) { const enemyWs = -o.warscore * -1; const acc = peaceAcceptance(S, w, side, 0); if (cost < Math.min(100, Math.max(0, acc.ws)) * 0.6) return 'They want more than that'; }
+    else if (!peaceAcceptance(S, w, side, cost).ok) return 'They refuse these terms';
+    makePeace(S, w, side, { provinces, items, cost }); return null;
   },
   whitePeace(S, warId) { const w = S.wars.find(x => x.id === warId); if (!w) return 'No war'; const side = w.att[0] === S.player ? 'att' : 'def'; const ws = warScore(S, w) * (side === 'att' ? 1 : -1); if (ws < -20) return 'They are winning and refuse'; if (ws < 5 && (S.day - w.start) < 365) return 'Too early, they refuse'; makePeace(S, w, side, null); return null; },
   pickGroup: (S, id) => SC.pickGroup(S, S.nations[S.player], id),
@@ -98,6 +116,7 @@ export const act = {
   insult: (S, tag) => SC.insult(S, S.nations[S.player], tag),
   supportRebels: (S, tag) => SC.supportRebels(S, S.nations[S.player], tag),
   breakMarriage: (S, tag) => SC.breakMarriage(S, S.nations[S.player], tag),
+  sacrifice: S => RL.greatSacrifice(S, S.nations[S.player]),
   vassalize: (S, tag) => SC.diploVassalize(S, S.nations[S.player], tag),
   reform: S => RL.passReform(S, S.nations[S.player]),
   curia: S => RL.investCuria(S, S.nations[S.player]),
@@ -110,6 +129,8 @@ export const act = {
   scuttle: (S, fid) => { const f = S.fleets[fid]; if (f?.owner === S.player) delete S.fleets[fid]; return null; },
   takeLoan: S => { const n = S.nations[S.player]; if (n.loans.length >= 10) return 'No banker will lend more'; const amt = Math.max(50, Math.round((n.income?.gross || 5) * 12 * 0.4)); n.loans.push({ amt, rate: CONFIG.economy.loanInterest + mod(n, 'interest') }); n.treasury += amt; return null; },
   repayLoan: S => { const n = S.nations[S.player], l = n.loans[0]; if (!l) return 'No loans'; if (n.treasury < l.amt) return `Needs ${l.amt} ducats`; n.treasury -= l.amt; n.loans.shift(); return null; },
+  makeState: (S, k) => STATES.makeState(S, S.nations[S.player], k),
+  revokeState: (S, k) => STATES.revokeState(S, S.nations[S.player], k),
   embrace: (S, inst) => ECO.embrace(S, S.nations[S.player], inst),
   merchant: (S, node, mode) => ECO.setMerchant(S, S.nations[S.player], node, mode),
   general: (S, armyId) => SC.recruitGeneral(S, S.nations[S.player], S.armies[armyId]),
@@ -126,7 +147,7 @@ export const act = {
 
 // ---------------- save / load ----------------
 export function serialize(S) {
-  const { rng, dirty, byOwner, _c, _agg, _tgt, _load, ...rest } = S;
+  const { rng, dirty, byOwner, _c, _agg, _tgt, _load, _hf, _fl, _tv, ...rest } = S;
   return JSON.stringify({ ...rest, rngState: rng.state() });
 }
 export function deserialize(json) {

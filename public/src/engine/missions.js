@@ -34,6 +34,10 @@ export function goalChecks(S, n, m) {
   if (g.capitalDev) { const d = devOf(S.provinces[n.capital]); add(`Capital development ${g.capitalDev} (now ${d})`, d >= g.capitalDev); }
   if (g.armyTradition) add(`Army tradition ${g.armyTradition} (now ${Math.round(n.armyTradition)})`, n.armyTradition >= g.armyTradition);
   if (g.religion) add(`State religion is ${g.religion}`, n.rel === g.religion);
+  if (g.ships) { const c = Object.values(S.fleets || {}).filter(f => f.owner === n.tag).reduce((s, f) => s + f.ships.length, 0); add(`At least ${g.ships} ships (now ${c})`, c >= g.ships); }
+  if (g.formed) add(`Form ${g.formed[0].toUpperCase() + g.formed.slice(1)} (a decision)`, n.formed?.includes(g.formed) || S.flags['formed_' + g.formed] === n.tag);
+  if (g.hreReforms) add(`${g.hreReforms} imperial reforms passed (now ${S.hre?.reforms.length || 0})`, (S.hre?.reforms.length || 0) >= g.hreReforms);
+  if (g.states) add(`At least ${g.states} states (now ${n.states?.length || 0})`, (n.states?.length || 0) >= g.states);
   return out;
 }
 export const goalMet = (S, n, m) => goalChecks(S, n, m).every(c => c.ok);

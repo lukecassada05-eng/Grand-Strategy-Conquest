@@ -12,7 +12,7 @@ import { techCost, devCost, forceLimit, regimentsOf, upkeep, startColony, coloni
 import { casusBelli, declareWar, hasTruce, warScore, buildDemand, acceptsPeace, makePeace, makeAlliance, breakAlliance, aiAcceptsAlliance } from './diplomacy.js';
 import { missionTargets, missionTagTargets } from './missions.js';
 import { aiStatecraft, mercCost } from './statecraft.js';
-import { hreForbidsWar } from './realms.js';
+import { hreForbidsWar, shogunForbidsWar } from './realms.js';
 import { aiNavy } from './navy.js';
 
 const COL_PREF = {
@@ -88,12 +88,14 @@ function military(S, n) {
   if (loc) recruit(S, n, loc, type, Math.min(3, want - have));
 }
 
+// realms that historically rarely fought each other after 1444 (Castile and Portugal kept the peace, Treaty of Windsor…)
+const HIST_FRIENDS = { 'CAS|POR': 0.12, 'POR|CAS': 0.12, 'ENG|POR': 0.3, 'POR|ENG': 0.3, 'ARA|CAS': 0.4, 'CAS|ARA': 0.4 };
 function targetsOf(S, n) { // nations owning land we have missions/momentum/claims on (cached ~a month)
   S._tgt ||= new Map(); const c = S._tgt.get(n.tag); if (c && S.day - c.day < 30) return c.t;
   const t = new Set(); S._tgt.set(n.tag, { day: S.day, t }); const areas = new Set([...missionTargets(S, n).keys(), ...Object.keys(n.ai.momentum || {})]);
   for (const a of areas) for (const id of S.areas[a] || []) { const o = S.provinces[id].own; if (o && o !== n.tag) t.add(o); }
   for (const tag of missionTagTargets(S, n).keys()) t.add(tag);
-  for (const x of [...t]) if (hreForbidsWar(S, n.tag, x)) t.delete(x);
+  for (const x of [...t]) if (hreForbidsWar(S, n.tag, x) || shogunForbidsWar(S, n.tag, x)) t.delete(x);
   return t;
 }
 function diplomacy(S, n) {
@@ -179,10 +181,10 @@ function war(S, n) {
     const ratio = myStr / Math.max(0.5, theirStr);
     const need = CONFIG.ai.warRatio * (mod(n, 'siege') > 0 ? 0.75 : 1) * (t === S.player ? 1.15 : 1);
     if (ratio < need) continue;
-    const v = value * Math.min(3, ratio) / (1 + distTags(S, n.tag, t) / 1500);
+    const v = value * Math.min(3, ratio) / (1 + distTags(S, n.tag, t) / 1500) * (HIST_FRIENDS[n.tag + '|' + t] ?? 1);
     if (v > bv) { bv = v; best = { t, cb }; }
   }
-  if (best && bv > 8 && !hreForbidsWar(S, n.tag, best.t)) declareWar(S, n.tag, best.t, best.cb);
+  if (best && bv > 8 && !hreForbidsWar(S, n.tag, best.t) && !shogunForbidsWar(S, n.tag, best.t)) declareWar(S, n.tag, best.t, best.cb);
 }
 
 function peace(S, n) {
@@ -192,7 +194,9 @@ function peace(S, n) {
     const enemyLeader = side === 'att' ? w.def[0] : w.att[0];
     const years = (S.day - w.start) / 365;
     if (ws >= 15 || (ws >= 8 && years > 2)) {
-      const demand = buildDemand(S, w, side, Math.min(100, ws));
+      let demand = buildDemand(S, w, side, Math.min(100, ws));
+      // a war for a throne ends in a personal union when it goes well
+      if (w.cb === 'union_claim' && ws >= 60) { const T = S.nations[enemyLeader]; if (T?.gov === 'monarchy' && !T.subjectOf) demand = { provinces: [], items: [{ type: 'union', tag: enemyLeader, cost: 60 }], cost: 60 }; }
       if (!demand.provinces.length && ws < 50) continue;
       if (enemyLeader === S.player) { if ((w.lastOffer || 0) + 180 < S.day) { w.lastOffer = S.day; S.popups.push({ type: 'peace', war: w.id, side, demand, title: 'Peace Offer', text: `${n.name} demands peace: ${demand.provinces.length ? demand.provinces.map(d => S.provinces[d.id].name).join(', ') : 'nothing but a white peace'} (cost ${demand.cost}% warscore).` }); } continue; }
       if (acceptsPeace(S, w, side === 'att' ? 'def' : 'att', demand.cost) || ws >= 95) makePeace(S, w, side, demand);

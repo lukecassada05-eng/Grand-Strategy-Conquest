@@ -16,7 +16,7 @@ export function takeDecision(S, n, id) {
   if (!st) return 'Not available';
   if (!st.ok) return 'Requirements not met';
   st.d.fx(S, n, makeEffects(S));
-  log(S, `${n.name}: ${st.d.name}.`, n.tag, true);
+  if (!st.d.repeat) log(S, `${n.name}: ${st.d.name}.`, n.tag, true);
   return null;
 }
 export function decisionsMonth(S) {

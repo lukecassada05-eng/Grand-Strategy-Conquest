@@ -83,6 +83,7 @@ export function createState(world, opts = {}) {
     provinces: [null], nations: {}, armies: {}, nextId: 1, wars: [], battles: [], log: [], popups: [], flags: {}, coalitions: {}, gp: [],
     historyMode: opts.historyMode || CONFIG.ai.historyMode, dirty: new Set(),
   };
+  S.stateNames = world.stateNames || null;
   for (const p of world.provinces) {
     const q = { ...p };
     if (p.k === 'l') {

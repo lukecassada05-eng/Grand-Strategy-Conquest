@@ -38,6 +38,7 @@ export function findPath(S, from, to, passable) {
     for (const n of P[cur].adj) {
       const q = P[n]; if (!q || (q.k !== 'l' && !(q.k === 's' && passable.sea && (!passable.seaOk || passable.seaOk(n))))) continue;
       if (q.k === 'l' && n !== to && !passable(n)) continue;
+      if (passable.zoc && passable.zoc(cur, n)) continue;
       if (q.k === 'l' && P[cur].k === 's' && !passable.land(n)) continue; // can only land where allowed
       const ng = g.get(cur) + km(P[cur].ll, q.ll) * (q.t === 'mountains' ? 1.5 : q.k === 's' ? 0.8 : 1);
       if (ng < (g.get(n) ?? Infinity)) { g.set(n, ng); came.set(n, cur); push([ng + km(q.ll, goal.ll), n]); }

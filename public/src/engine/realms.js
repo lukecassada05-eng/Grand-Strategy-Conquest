@@ -41,7 +41,7 @@ export function passReform(S, n) {
   if (h.ia < 50) return 'Needs 50 imperial authority';
   const next = HRE_REFORMS[h.reforms.length]; if (!next) return 'All reforms passed';
   h.ia -= 50; h.reforms.push(next.id);
-  log(S, `The Imperial Diet has passed the ${next.name}.`, n.tag, true);
+  news(S, 'Imperial Reform', `The Imperial Diet has passed the ${next.name}. ${next.text}`, n.tag);
   if (next.id === 'renovatio') { for (const m of hreMembers(S)) if (m.tag !== n.tag && !m.subjectOf) { m.subjectOf = n.tag; m.subjectType = 'vassal'; m.subjectSince = 0; } h.dissolved = false; h.unified = true; invalidate(S); }
   return null;
 }
@@ -61,7 +61,7 @@ export function papacyMonth(S) {
   for (const n of cath) if (n.tag !== S.player && n.treasury > 300 && S.rng() < 0.02) investCuria(S, n);
   if (S.date.m === 1) {
     let best = null, bv = 0; for (const n of cath) { const v = P.inf[n.tag] || 0; if (v > bv) { bv = v; best = n.tag; } }
-    if (best && best !== P.controller) { P.controller = best; if (best === S.player || S.nations[best].rank <= 8) log(S, `${S.nations[best].name} now controls the Papacy.`, best, true); }
+    if (best && best !== P.controller) { const first = !P.controller || S.day - (P.since || 0) < 365 * 6; P.controller = best; P.since = S.day; if (!first) news(S, 'A New Pope', `The conclave in Rome has elected a new Pope, a candidate backed by ${S.nations[best].name}. ${S.nations[best].name} now controls the Curia.`, best); }
   }
   const c = S.nations[P.controller]; if (c?.alive && c.rel === 'catholic') addMod(S, c, 'Papal Controller', 2, { diploRep: 1, prestigeYearly: 1, tax: 0.05 });
   for (const n of alive(S)) if (n.excommunicated && S.day > n.excommunicated) { n.excommunicated = 0; if (n.tag === S.player) log(S, 'The excommunication has been lifted.', n.tag); }
@@ -102,7 +102,7 @@ export function mandateMonth(S) {
 export function takeMandate(S, n) {
   const C = S.celestial; const old = S.nations[C.tag];
   C.tag = n.tag; C.mandate = 60;
-  log(S, `${n.name} has claimed the Mandate of Heaven${old ? ` from ${old.name}` : ''}.`, n.tag, true);
+  news(S, 'The Mandate of Heaven', `${n.name} has claimed the Mandate of Heaven${old ? ` from ${old.name}` : ''}. A new dynasty sits on the Dragon Throne.`, n.tag);
   if (n.tag === S.player) S.popups.push({ type: 'info', title: 'Mandate of Heaven', text: 'Heaven has passed its Mandate to our dynasty. We are now the Emperor of China.' });
 }
 
@@ -129,7 +129,9 @@ export function rebelsMonth(S) {
     const byTag = new Map(); for (const p of sep) (byTag.get(p.revolt.tag) || byTag.set(p.revolt.tag, []).get(p.revolt.tag)).push(p);
     for (const [rt, ps] of byTag) releaseSeparatists(S, n, rt, ps);
     // pretenders (and peasants with the capital) win when they hold the capital or a third of the realm for half a year
-    const won = h.provs.some(p => p.revolt?.type !== 'separatist' && (p.rebelMonths || 0) >= 6) && (h.cap || share >= 0.33);
+    // rebels win by holding the capital and a quarter of the realm for a year, or half the realm for six months
+    const held = m => h.provs.some(p => p.revolt?.type !== 'separatist' && (p.rebelMonths || 0) >= m);
+    const won = (held(12) && h.cap && share >= 0.25) || (held(6) && share >= 0.5);
     if (won) rebelsWin(S, n, h);
   }
 }
@@ -152,4 +154,70 @@ function rebelsWin(S, n, h) {
   log(S, `Rebels have triumphed in ${n.name}: ${old} is deposed and the pretender ${n.ruler.name} takes the throne.`, n.tag, true);
   if (n.tag === S.player) S.popups.push({ type: 'info', title: 'The Pretender Triumphs', text: `The rebels have won. ${old} has been deposed and ${n.ruler.name} (${n.ruler.adm}/${n.ruler.dip}/${n.ruler.mil}) now rules. Stability is reset to 1.` });
   invalidate(S);
+}
+
+// ================= Shogunate =================
+// Every Japanese clan is a daimyo under the Shogun. Unlike the Empire there is no diet: the daimyos wage
+// war on each other freely once the Shogun's authority is low, owe him a share of their taxes while it is high,
+// and whoever holds Kyoto when the Shogun loses it can claim the title.
+const inJapan = (S, n) => { const p = S.provinces[n.capital]; return p && p.ll[0] > 128.5 && p.ll[0] < 146 && p.ll[1] > 30 && p.ll[1] < 42 && n.gov !== 'tribal'; };
+export const daimyos = S => alive(S).filter(n => n.daimyo === S.shogun?.tag && n.tag !== S.shogun?.tag);
+export function shogunInit(S) {
+  const sh = S.nations.ASH?.alive ? 'ASH' : null; if (!sh) return;
+  S.shogun = { tag: sh, authority: 60 };
+  for (const n of alive(S)) if (n.tag !== sh && inJapan(S, n)) n.daimyo = sh;
+}
+export function shogunMonth(S) {
+  const G = S.shogun; if (!G || G.unified) return;
+  let sh = S.nations[G.tag];
+  // Kyoto lost: a daimyo holding it takes the shogunate
+  if (!sh?.alive || areaShare(S, G.tag, 'kyoto') < 0.5) {
+    const c = daimyos(S).filter(n => areaShare(S, n.tag, 'kyoto') >= 0.6).sort((a, b) => b.dev - a.dev)[0];
+    if (c) { const old = sh?.name; for (const n of alive(S)) if (n.daimyo === G.tag || n.tag === G.tag) n.daimyo = c.tag; c.daimyo = null; G.tag = c.tag; G.authority = 50; sh = c;
+      news(S, 'A New Shogun', `${c.name} has taken Kyoto${old ? ` from ${old}` : ''} and claims the title of Shogun. The daimyos of Japan now answer to them.`, c.tag); }
+    if (!sh?.alive) return;
+  }
+  const mem = daimyos(S);
+  let warring = 0; for (const w of S.wars) if (w.att.some(t => S.nations[t]?.daimyo === G.tag) && w.def.some(t => S.nations[t]?.daimyo === G.tag)) warring++;
+  G.authority = Math.max(0, Math.min(100, G.authority + 0.1 + sh.stab * 0.03 - warring * 0.08));
+  // tribute while authority holds; loyal daimyos follow the Shogun to war
+  if (G.authority >= 50) for (const n of mem) { const t = (n.income?.tax || 0) * 0.05; n.treasury -= t; sh.treasury += t; }
+  addMod(S, sh, 'Shogun', 2, { prestigeYearly: 1, diploRep: G.authority >= 50 ? 1 : 0, unrest: G.authority < 30 ? 1 : 0 });
+}
+// daimyos keep the peace among themselves while the Shogun is strong
+export const shogunForbidsWar = (S, a, b) => { const G = S.shogun; if (!G || G.unified) return false; const A = S.nations[a], B = S.nations[b]; return G.authority >= 60 && ((A?.daimyo === G.tag && (B?.daimyo === G.tag || b === G.tag)) || (B?.daimyo === G.tag && a === G.tag)); };
+export function shogunEnd(S) { if (S.shogun) S.shogun.unified = true; for (const n of Object.values(S.nations)) n.daimyo = null; }
+
+// ================= Aztec doom =================
+// The Mexica must feed the gods. Doom rises every month; sacrifices and conquest lower it; at 100 the realm falls into crisis.
+export function doomMonth(S) {
+  S.doom ||= {}; const n = S.nations.AZT;
+  if (!n?.alive || n.rel === 'catholic') { delete S.doom.AZT; return; }
+  if (S.doom.AZT === undefined) { S.doom.AZT = 20; n.flowerWars = true; }
+  S.doom.AZT = Math.min(100, S.doom.AZT + 0.3 + (n.stab < 0 ? 0.2 : 0));
+  const d = S.doom.AZT;
+  if (d >= 50) addMod(S, n, 'Doom', 2, { unrest: (d - 50) / 20, stabCost: (d - 50) / 100 });
+  if (d >= 100) {
+    S.doom.AZT = 40; n.stab = Math.max(-3, n.stab - 3); n.prestige -= 20;
+    addMod(S, n, 'Wrath of the Gods', 60, { unrest: 3, tax: -0.25, manpower: -0.2 });
+    if (n.tag === S.player) S.popups.push({ type: 'info', title: 'The Fifth Sun Darkens', text: 'Doom has overwhelmed the realm. The priests proclaim the gods unfed; the people despair and the nobles turn on each other. Stability −3.' });
+    log(S, 'Doom has overwhelmed the Mexica.', n.tag, true);
+  }
+  // the AI holds a great sacrifice when doom runs high
+  if (n.tag !== S.player && d > 70 && n.manpower > n.maxManpower * 0.3) greatSacrifice(S, n);
+}
+export function greatSacrifice(S, n) {
+  if (S.doom?.[n.tag] === undefined) return 'Only the Mexica practise this';
+  if ((n.lastSacrifice || -1e9) + 365 * 5 > S.day) return 'The priests ask us to wait (once every 5 years)';
+  if (n.manpower < n.maxManpower * 0.2) return 'Not enough captives: needs 20% of our manpower';
+  n.manpower -= n.maxManpower * 0.2; n.lastSacrifice = S.day; S.doom[n.tag] = Math.max(0, S.doom[n.tag] - 25); n.prestige = Math.min(100, n.prestige + 5);
+  return null;
+}
+// a battle won by the Mexica feeds the gods
+export function doomVictory(S, tag) { if (S.doom?.[tag] !== undefined) S.doom[tag] = Math.max(0, S.doom[tag] - 3); }
+
+// ================= news: global pop-ups for events every ruler hears about =================
+export function news(S, title, text, tag) {
+  log(S, text, tag, true);
+  if (S.player && S.nations[S.player]?.alive && !(S.muteNews)) S.popups.push({ type: 'info', title, text, news: true });
 }

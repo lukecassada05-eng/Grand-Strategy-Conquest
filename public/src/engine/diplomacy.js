@@ -2,6 +2,7 @@
 // alliances, rivals, subjects, HRE, great power intervention.
 import { CONFIG } from '../data/config.js';
 import { km } from './util.js';
+import { news } from './realms.js';
 import { devOf, isLand, provsOf, log, setOwner, setCtrl, atWar, atWarWith, opinion, potentialStrength, alive, mod, distTags, subjectsOf, checkDeath, invalidate } from './core.js';
 
 const D = CONFIG.diplomacy;
@@ -13,6 +14,8 @@ export function casusBelli(S, att, def) {
   const A = S.nations[att], B = S.nations[def];
   const ids = provsOf(S, def);
   if (ids.some(id => S.provinces[id].cores.includes(att))) return 'reconquest';
+  if (A.unionClaims?.includes(def) && !B.subjectOf) return 'union_claim';
+  if (A.flowerWars && B.techGroup === 'mesoamerican' && B.tag !== att) return 'flower_war';
   if (ids.some(id => S.provinces[id].claims.includes(att))) return 'claim';
   if (S.coalitions[def]?.includes(att) || S.coalitions[att]?.includes(def)) return 'coalition';
   const holy = { catholic: 'christian', orthodox: 'christian', protestant: 'christian', reformed: 'christian', coptic: 'christian', sunni: 'muslim', shiite: 'muslim' };
@@ -25,6 +28,7 @@ export function casusBelli(S, att, def) {
 export function declareWar(S, att, def, cb = null) {
   const A = S.nations[att], B = S.nations[def];
   if (!A || !B || att === def || atWarWith(S, att, def)) return null;
+  if (hasTruce(S, att, def)) return null; // truces cannot be broken
   cb = cb || casusBelli(S, att, def);
   if (!cb) { A.stab = Math.max(-3, A.stab - 2); A.prestige -= 10; }
   const w = { id: S.nextId++, name: `${A.name}–${B.name} War`, att: [att], def: [def], cb: cb || 'none', start: S.day, score: { A: 0, D: 0 }, tick: 0 };
@@ -41,9 +45,9 @@ export function declareWar(S, att, def, cb = null) {
   // guarantors defend
   for (const g of Object.values(S.nations)) if (g.alive && g.guarantees?.includes(def) && !w.att.includes(g.tag) && !w.def.includes(g.tag) && g.tag !== S.player && S.rng() < 0.8) join('def', g.tag);
   // offensive allies (less reliable)
-  for (const t of A.allies.slice()) { if (w.def.includes(t) || t === S.player) continue; if (S.rng() < 0.5 && opinion(S, t, def) < 20) join('att', t); }
+  for (const t of A.allies.slice()) { if (w.def.includes(t) || t === S.player || w.def.some(x => hasTruce(S, t, x))) continue; if (S.rng() < 0.5 && opinion(S, t, def) < 20) join('att', t); }
   // coalition against attacker
-  if ((S.coalitions[att] || []).includes(def)) for (const t of S.coalitions[att]) if (t !== def && !w.att.includes(t)) join('def', t);
+  if ((S.coalitions[att] || []).includes(def)) for (const t of S.coalitions[att]) if (t !== def && !w.att.includes(t) && !hasTruce(S, t, att)) join('def', t);
   // HRE: the emperor defends members from outsiders
   const emp = alive(S).find(n => n.emperor);
   if (emp && B.hre && !A.hre && emp.tag !== att && !w.def.includes(emp.tag) && S.rng() < 0.7 && emp.tag !== S.player) join('def', emp.tag);
@@ -112,6 +116,20 @@ export function acceptsPeace(S, w, loserSide, cost) {
   return willing >= cost;
 }
 
+// aggressive expansion that observer n gains against taker for taking province p (×1.5 for land of the Empire, seen by princes)
+export function aeFor(S, n, taker, p, from, cb) {
+  const T = S.nations[taker]; if (!T || n.tag === taker) return 0;
+  const d = km(S.provinces[n.capital].ll, p.ll); if (d > D.aeRadiusKm) return 0;
+  let ae = devOf(p) * 0.5 * (1 - d / D.aeRadiusKm * 0.7) * (n.rel === T.rel ? 1.5 : 1) * (cb === 'none' ? 2 : cb === 'reconquest' ? 0.5 : 1) * (1 + mod(T, 'ae'));
+  if (S.nations[from]?.hre && n.hre && !T.emperor) ae *= 1.5;
+  if (n.tag === from) ae *= 0.5;
+  return ae;
+}
+export function aePreview(S, w, winnerSide, items) {
+  const winners = winnerSide === 'att' ? w.att : w.def, total = new Map();
+  for (const it of items) if (it.type === 'prov' || !it.type) { const p = S.provinces[it.id]; for (const n of alive(S)) { if (winners.includes(n.tag)) continue; const a = aeFor(S, n, it.to, p, p.own, w.cb); if (a > 0.05) total.set(n.tag, (total.get(n.tag) || 0) + a); } }
+  return [...total].sort((a, b) => b[1] - a[1]);
+}
 export function makePeace(S, w, winnerSide, demand) {
   const winners = winnerSide === 'att' ? w.att : w.def, losers = winnerSide === 'att' ? w.def : w.att;
   const takers = new Set();
@@ -119,14 +137,16 @@ export function makePeace(S, w, winnerSide, demand) {
     const p = S.provinces[id]; const from = p.own; const target = S.nations[to]?.alive ? to : winners[0];
     setOwner(S, id, target); takers.add(target);
     // aggressive expansion
-    const T = S.nations[target];
-    for (const n of alive(S)) {
-      if (n.tag === target || winners.includes(n.tag)) continue;
-      const d = km(S.provinces[n.capital].ll, p.ll); if (d > D.aeRadiusKm) continue;
-      let ae = devOf(p) * 0.5 * (1 - d / D.aeRadiusKm * 0.7) * (n.rel === T.rel ? 1.5 : 1) * (w.cb === 'none' ? 2 : 1) * (1 + mod(T, 'ae'));
-      if (n.tag === from) ae *= 0.5;
-      n.ae[target] = (n.ae[target] || 0) + ae;
-    }
+    for (const n of alive(S)) { if (winners.includes(n.tag)) continue; const ae = aeFor(S, n, target, p, from, w.cb); if (ae > 0) n.ae[target] = (n.ae[target] || 0) + ae; }
+    if (S.doom && S.doom[target] !== undefined) S.doom[target] = Math.max(0, S.doom[target] - 5); // conquest feeds the gods
+  }
+  // other terms: gold, vassalisation, personal union, release
+  const W0 = S.nations[winners[0]], L0 = S.nations[losers[0]];
+  for (const it of demand?.items || []) {
+    if (it.type === 'gold' && L0) { const g = Math.min(Math.max(0, L0.treasury), it.amt); L0.treasury -= g; W0.treasury += g; }
+    if (it.type === 'vassal' && S.nations[it.tag]?.alive) { const T = S.nations[it.tag]; T.subjectOf = W0.tag; T.subjectType = 'vassal'; T.subjectSince = 0; T.allies = []; }
+    if (it.type === 'union' && S.nations[it.tag]?.alive) { const T = S.nations[it.tag]; T.subjectOf = W0.tag; T.subjectType = 'union'; T.subjectSince = 0; T.allies = []; log(S, `${W0.name} has enforced a personal union over ${T.name}.`, W0.tag, true); }
+    if (it.type === 'release') { const T = S.nations[it.tag]; const ids = provsOf(S, L0.tag).filter(id => S.provinces[id].cores.includes(it.tag)); if (T && ids.length) { for (const id of ids) setOwner(S, id, it.tag); T.alive = true; T.capital = ids[0]; T.subjectOf = null; T.subjectType = null; T.treasury = 20; } }
   }
   // restore control everywhere
   for (const t of [...winners, ...losers]) for (const id of provsOf(S, t)) { setCtrl(S, id, t); S.provinces[id].siege = null; }
@@ -139,7 +159,8 @@ export function makePeace(S, w, winnerSide, demand) {
   for (const a of Object.values(S.armies)) { const p = S.provinces[a.loc]; if (p.own && p.own !== a.owner && !a.owner.startsWith('REB')) { const n = S.nations[a.owner]; if (n && !n.allies.includes(p.own) && !atWarWith(S, a.owner, p.own)) { a.loc = n.capital; a.path = []; a.retreat = false; } } }
   for (const t of losers) checkDeath(S, t);
   const W = S.nations[winners[0]], L = S.nations[losers[0]];
-  const txt = demand?.provinces?.length ? `${W?.name} won the ${w.name}, taking ${demand.provinces.length} province${demand.provinces.length > 1 ? 's' : ''}.` : `The ${w.name} ended in a white peace.`;
+  const extra = (demand?.items || []).map(it => it.type === 'gold' ? `${it.amt} ducats` : it.type === 'vassal' ? `the vassalage of ${S.nations[it.tag]?.name}` : it.type === 'union' ? `a personal union over ${S.nations[it.tag]?.name}` : it.type === 'release' ? `the release of ${S.nations[it.tag]?.name}` : '').filter(Boolean);
+  const txt = demand?.provinces?.length || extra.length ? `${W?.name} won the ${w.name}${demand?.provinces?.length ? `, taking ${demand.provinces.length} province${demand.provinces.length > 1 ? 's' : ''}` : ''}${extra.length ? `${demand?.provinces?.length ? ' and' : ','} gaining ${extra.join(', ')}` : ''}.` : `The ${w.name} ended in a white peace.`;
   log(S, txt, winners[0], true);
   if ([...winners, ...losers].includes(S.player)) S.popups.push({ type: 'info', title: 'Peace', text: txt });
 }
@@ -213,6 +234,31 @@ export function emperorElection(S) {
     votes.set(best, (votes.get(best) || 0) + 1);
   }
   let winner = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] || cands[0].tag;
+  const prev = alive(S).find(n => n.emperor)?.tag;
   for (const n of alive(S)) n.emperor = n.tag === winner;
-  log(S, `${S.nations[winner].name} has been elected Holy Roman Emperor.`, winner, true);
+  if (prev) news(S, 'A New Emperor', `The electors have chosen ${S.nations[winner].name} as Holy Roman Emperor.`, winner); else log(S, `${S.nations[winner].name} has been elected Holy Roman Emperor.`, winner, true);
+}
+
+// ---------- peace negotiation (EU4-style: pick terms, see the warscore cost and the AE) ----------
+export function peaceOptions(S, w, side) {
+  const lose = side === 'att' ? w.def : w.att, L = S.nations[lose[0]], W = S.nations[side === 'att' ? w.att[0] : w.def[0]];
+  const loserDev = lose.reduce((s, t) => s + (S.nations[t]?.dev || 0), 0);
+  const provs = buildDemand(S, w, side, 1e9).provinces;
+  const items = [];
+  if (L && L.treasury > 20) items.push({ type: 'gold', amt: Math.round(L.treasury * 0.5), cost: 10, label: `Take ${Math.round(L.treasury * 0.5)} ducats` });
+  for (const t of lose) { const T = S.nations[t]; if (!T?.alive || T.subjectOf) continue;
+    const share = T.dev / Math.max(1, loserDev);
+    if (W && T.dev < W.dev * 0.75 && T.gov !== 'tribal') items.push({ type: 'vassal', tag: t, cost: Math.round(40 + 60 * share), label: `Make ${T.name} our vassal` });
+    if (W && w.cb === 'union_claim' && t === lose[0] && T.gov === 'monarchy' && W.gov === 'monarchy') items.push({ type: 'union', tag: t, cost: 60, label: `Enforce a personal union over ${T.name}` });
+    // release nations whose cores the loser holds
+    const rel = new Set(); for (const id of provsOf(S, t)) for (const c of S.provinces[id].cores) if (c !== t && S.nations[c] && !S.nations[c].alive) rel.add(c);
+    for (const c of rel) items.push({ type: 'release', tag: c, cost: 15, label: `Release ${S.nations[c].name}` });
+  }
+  return { provinces: provs, items, warscore: warScore(S, w) * (side === 'att' ? 1 : -1) };
+}
+export function peaceAcceptance(S, w, side, cost) {
+  const ws = warScore(S, w) * (side === 'att' ? 1 : -1);
+  const L = S.nations[side === 'att' ? w.def[0] : w.att[0]], years = (S.day - w.start) / 365;
+  const willing = ws + (L?.warExhaustion || 0) * 2 + years * 2;
+  return { ok: willing >= cost, willing: Math.round(willing), ws: Math.round(ws) };
 }

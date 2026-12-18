@@ -4,7 +4,7 @@ import { CONFIG } from '../data/config.js';
 import { km, findPath } from './util.js';
 import { devOf, isLand, mod, log, setCtrl, atWarWith, enemiesOf, friendsOf, provsOf } from './core.js';
 import { addWarScore } from './diplomacy.js';
-import { rebelKind } from './realms.js';
+import { rebelKind, doomVictory } from './realms.js';
 import { transportCap, seaBlocked, blockaded } from './navy.js';
 
 const C = CONFIG.military;
@@ -63,6 +63,12 @@ export function moveArmy(S, a, dest) {
   // crossing the sea needs transports (each carries 2 regiments) and no stronger hostile fleet in the way
   pass.sea = !!n && transportCap(S, a.owner) * 2 >= a.regs.length;
   pass.seaOk = id => !seaBlocked(S, a.owner, id);
+  // zone of control: an army next to a hostile fort cannot march on to another province next to the same fort
+  if (!a.owner.startsWith('REB')) {
+    S._hf ||= new Map(); const key = a.owner + ':' + S.day; let hf = S._hf.get(key);
+    if (!hf) { hf = new Set(); for (const p of S.provinces) if (p && p.k === 'l' && ((p.fort || 0) + (p.bld?.fort ? 1 : 0)) > 0 && typeof p.ctrl === 'string' && !p.ctrl.startsWith('REB') && atWarWith(S, a.owner, p.ctrl)) hf.add(p.id); if (S._hf.size > 400) S._hf.clear(); S._hf.set(key, hf); }
+    if (hf.size) pass.zoc = (cur, nx) => { if (hf.has(nx) || S.provinces[cur].k !== 'l') return false; const ca = S.provinces[cur].adj; for (const j of S.provinces[nx].adj) if (hf.has(j) && ca.includes(j)) return true; return false; };
+  }
   const path = findPath(S, a.loc, dest, pass);
   if (!path) return false;
   a.path = path; a.prog = 0; return true;
@@ -189,6 +195,7 @@ function endBattle(S, b, winner) {
   }
   const big = startW + startL > 40000 || [wTag, lTag].includes(S.player);
   const nm = t => S.nations[t]?.name || (t?.startsWith('REB') ? 'Rebels' : t);
+  doomVictory(S, wTag);
   log(S, `Battle of ${p.name}: ${nm(wTag)} defeated ${nm(lTag)}${wipe ? ' (army annihilated)' : ''}. Losses ${Math.max(0, Math.round((startW - wMen) / 1000))}k vs ${Math.round(lost / 1000)}k.`, wTag, big);
   if ([wTag, lTag].includes(S.player) && startW + startL > 15000) S.popups.push({ type: 'battle', title: `Battle of ${p.name}`, text: `${nm(wTag)} defeated ${nm(lTag)}. ${nm(wTag)} lost ${Math.round(startW - wMen).toLocaleString()} men, ${nm(lTag)} lost ${Math.round(lost).toLocaleString()}.${wipe ? ' The defeated army was annihilated!' : ''}`, won: wTag === S.player });
 }

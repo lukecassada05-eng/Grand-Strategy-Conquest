@@ -1,5 +1,5 @@
 // Navies: ships, fleets on sea zones, naval battles, blockades and transports.
-import { alive, log, mod, devOf, provsOf, atWarWith, friendsOf, addMod, isLand } from './core.js';
+import { alive, log, mod, devOf, provsOf, atWarWith, atWar, friendsOf, addMod, isLand } from './core.js';
 import { km } from './util.js';
 
 export const SHIPS = {
@@ -11,7 +11,10 @@ export const SHIPS = {
 const INLAND = new Set(['Mediterranean', 'Baltic', 'Black Sea', 'Adriatic', 'Aegean', 'North Sea', 'Caspian']);
 const SPEED = 70; // km per day
 
-export const fleetsOf = (S, tag) => Object.values(S.fleets || {}).filter(f => f.owner === tag);
+export function fleetsOf(S, tag) { // cached per day; fleets created or sunk today show up tomorrow (or call S._fl = null)
+  if (!S._fl || S._fl.day !== S.day) { const m = new Map(); for (const f of Object.values(S.fleets || {})) (m.get(f.owner) || m.set(f.owner, []).get(f.owner)).push(f); S._fl = { day: S.day, m }; }
+  return (S._fl.m.get(tag) || []).filter(f => S.fleets[f.id]);
+}
 export const shipCount = (S, tag) => { const c = { heavy: 0, light: 0, galley: 0, transport: 0 }; for (const f of fleetsOf(S, tag)) for (const s of f.ships) c[s.type]++; return c; };
 export const transportCap = (S, tag) => shipCount(S, tag).transport;
 export function navalForceLimit(S, n) {
@@ -39,7 +42,7 @@ export function buildShips(S, n, pid, type, count = 1) {
   if (f) f.ships.push(...ships); else newFleet(S, n.tag, sea, ships);
   return null;
 }
-export function newFleet(S, owner, loc, ships) { S.fleets ||= {}; const id = S.nextId++; S.fleets[id] = { id, owner, loc, path: [], prog: 0, ships, battle: null, home: loc }; return S.fleets[id]; }
+export function newFleet(S, owner, loc, ships) { S.fleets ||= {}; S._fl = null; const id = S.nextId++; S.fleets[id] = { id, owner, loc, path: [], prog: 0, ships, battle: null, home: loc }; return S.fleets[id]; }
 
 // path over sea zones (A*), avoiding zones with a stronger hostile fleet
 export function seaPath(S, owner, from, to) {
@@ -168,7 +171,7 @@ export function aiNavy(S, n) {
 export function aiFleets(S) {
   for (const f of Object.values(S.fleets || {})) {
     const n = S.nations[f.owner]; if (!n || n.tag === S.player || f.battle || f.path.length) continue;
-    if ((S.day + f.id) % 15) continue;
+    if ((S.day + f.id) % 15 || !atWar(S, f.owner)) continue;
     // hunt weaker enemy fleets within reach; otherwise go home
     let target = null, bd = 1e9;
     for (const g of Object.values(S.fleets)) { if (!atWarWith(S, f.owner, g.owner) || power(g) > power(f) * 0.9) continue; const d = km(S.provinces[f.loc].ll, S.provinces[g.loc].ll); if (d < bd && d < 1500) { bd = d; target = g; } }
