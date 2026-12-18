@@ -14,6 +14,10 @@ import { CONFIG } from './data/config.js';
 import { describePopup, fxText } from './engine/preview.js';
 import { IDEA_GROUPS, ideaCost, POLICIES, MAX_POLICIES, groupAllowed, QUICK_PICKS } from './data/ideagroups.js';
 import * as LG from './engine/lategame.js';
+import * as ST from './engine/statics.js';
+import * as DLC from './engine/dlc.js';
+import { PAPAL_BUFFS } from './engine/realms.js';
+import * as RL from './engine/realms.js';
 import { nationalIdeasFor } from './data/ideas.js';
 import { ideaSlots, ideasTaken, nationalUnlocked, policiesAvailable, ESTATES, mercCost } from './engine/statecraft.js';
 import { HRE_REFORMS, hreMembers, emperorOf, hreNextReform, daimyos } from './engine/realms.js';
@@ -61,7 +65,7 @@ function choose(tag) {
   pickTag = tag; $('#startBtn').disabled = !tag;
   $('#startBtn').textContent = tag ? `Start as ${S.nations[tag].name}` : 'Start';
   const n = S.nations[tag], subs = tag ? Object.values(S.nations).filter(x => x.subjectOf === tag) : [];
-  if (n && $('#pickInfo')) $('#pickInfo').innerHTML = `${flagSVG(n, 26)} <b>${esc(n.name)}</b>${n.subjectOf ? ` · <span class="pill ${n.subjectType}">${n.subjectType === 'union' ? 'junior partner in a personal union with' : 'vassal of'}</span> ${esc(S.nations[n.subjectOf]?.name || '')}` : ' · independent'}${subs.length ? ` · overlord of ${subs.map(x => `${esc(x.name)} <span class="pill ${x.subjectType}">${x.subjectType === 'union' ? 'union' : 'vassal'}</span>`).join(', ')}` : ''}`;
+  if (n && $('#pickInfo')) $('#pickInfo').innerHTML = `${flagSVG(n, 26)} <b>${esc(n.name)}</b>${n.subjectOf ? ` · <span class="pill ${n.subjectType}">${({ union: 'junior partner in a personal union with', tributary: 'tributary of', march: 'march of', appanage: 'appanage of', soyurghal: 'soyurghal of', brother: 'brother realm of' })[n.subjectType] || 'vassal of'}</span> ${esc(S.nations[n.subjectOf]?.name || '')}` : ' · independent'}${subs.length ? ` · overlord of ${subs.map(x => `${esc(x.name)} <span class="pill ${x.subjectType}">${({ union: 'union', tributary: 'tributary', march: 'march', appanage: 'appanage', soyurghal: 'soyurghal', brother: 'brother realm' })[x.subjectType] || 'vassal'}</span>`).join(', ')}` : ''}`;
   for (const b of document.querySelectorAll('#picks button')) b.classList.toggle('on', b.dataset.tag === tag);
   map.sel = S.nations[tag]?.capital; map.repaintAll();
 }
@@ -108,11 +112,11 @@ function input() {
   addEventListener('mousemove', e => { if (!drag) return; const dx = e.clientX - drag[0], dy = e.clientY - drag[1]; if (Math.abs(dx) + Math.abs(dy) > 3) { moved = true; c.classList.add('drag'); } if (moved) { lastDrag = [e.clientX - drag[0], e.clientY - drag[1]]; map.pan(dx, dy); drag = [e.clientX, e.clientY]; } });
   addEventListener('mouseup', e => { c.classList.remove('drag'); if (drag && moved) map.vel = [lastDrag[0] * 0.6, lastDrag[1] * 0.6]; if (drag && !moved && e.target === c && e.button === 0) click(e); drag = null; });
   c.addEventListener('contextmenu', e => { e.preventDefault(); if (!S.player) return; const id = map.provinceAt(e.clientX, e.clientY);
-    if (map.fleetSel && S.fleets?.[map.fleetSel]) { const err = act.moveFleet(S, map.fleetSel, id); if (err) toast(err); return; }
+    if (map.fleetSel && S.fleets?.[map.fleetSel]) { const err = act.moveFleet(S, map.fleetSel, id); if (err) flash(err); return; }
     if (map.armySel) { const a = S.armies[map.armySel]; let err;
       if (e.shiftKey && a?.path.length) { const tail = a.path[a.path.length - 1], keep = a.path.slice(); a.loc0 = a.loc; err = act.move(S, map.armySel, id); if (!err) { /* waypoint: path from the last stop */ const b = { ...a, loc: tail, path: [] }; S.armies._tmp = b; const e2 = act.move(S, '_tmp', id); a.path = e2 ? keep : keep.concat(b.path); delete S.armies._tmp; } }
       else err = act.move(S, map.armySel, id);
-      if (err) toast(err); } });
+      if (err) flash(err); } });
   c.addEventListener('wheel', e => { e.preventDefault(); map.zoomTo(e.clientX, e.clientY, Math.pow(1.0018, -e.deltaY * (e.deltaMode ? 30 : 1))); }, { passive: false });
   c.addEventListener('dblclick', e => { map.zoomTo(e.clientX, e.clientY, 2); });
   addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; keys.add(e.code); if (e.code === 'Equal' || e.code === 'NumpadAdd') map.zoomTo(innerWidth / 2, innerHeight / 2, 1.5); if (e.code === 'Minus' || e.code === 'NumpadSubtract') map.zoomTo(innerWidth / 2, innerHeight / 2, 1 / 1.5); if (e.code === 'Home' && S?.player) map.centerOn(S.nations[S.player].capital); });
@@ -122,8 +126,14 @@ function input() {
     if (e.target.tagName === 'SELECT' || !$('#modal').hidden) return;
     if (e.code === 'Space') { e.preventDefault(); setSpeed(speed ? 0 : 2); }
     if (/^Digit[1-5]$/.test(e.code)) setSpeed(+e.code.slice(5));
-    if (e.code === 'Escape') { selectProvince(null); map.armySel = null; }
+    if (e.code === 'Escape') { if (moveTarget) { setMoveTarget(null); return; } selectProvince(null); map.armySel = null; }
+    if (e.code === 'KeyM' && !e.metaKey && !e.ctrlKey) { const ar = map.armySel != null && S?.armies[map.armySel]?.owner === S.player, fl = map.fleetSel != null && S?.fleets?.[map.fleetSel]?.owner === S.player; if (ar) setMoveTarget({ army: map.armySel }); else if (fl) setMoveTarget({ fleet: map.fleetSel }); else flash('Select one of your armies first (click it on the map or in the list at the top right).'); }
   });
+  { const box = $('#moveModeBox'); try { box.checked = localStorage.getItem('moveMode') === '1' || /Mac/.test(navigator.platform); } catch { box.checked = /Mac/.test(navigator.platform); }
+    const sync = () => { $('#moveMode').classList.toggle('on', box.checked); try { localStorage.setItem('moveMode', box.checked ? '1' : '0'); } catch {} }; box.onchange = sync; sync(); }
+  $('#movebar').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.mv === 'cancel') setMoveTarget(null); else if (map.armySel != null && S.armies[map.armySel]) setMoveTarget({ army: map.armySel }); else if (map.fleetSel != null) setMoveTarget({ fleet: map.fleetSel }); };
+  $('#flash').onclick = () => { $('#flash').hidden = true; };
+  setInterval(updateMoveBar, 300);
   $('.speed').onclick = e => { const b = e.target.closest('button'); if (b) setSpeed(+b.dataset.speed); };
   $('#mapdock .inst').onclick = e => { const b = e.target.closest('button'); if (!b) return; worldTab = b.dataset.world; $('#world').hidden = false; renderWorld(true); };
   $('#mapdock .modes').onclick = e => { const b = e.target.closest('button'); if (!b) return; map.mode = b.dataset.mode; for (const x of document.querySelectorAll('#mapdock .modes button')) x.classList.toggle('on', x === b); map.repaintAll(); };
@@ -152,8 +162,8 @@ function hover(e) {
     if (p && p.k === 'l') {
       const o = S.nations[p.own];
       const ov = o?.subjectOf && S.nations[o.subjectOf];
-      html = `<b>${esc(p.name)}</b><br>${o ? `${flagSVG(o, 16)} ${esc(o.name)}` : 'Uncolonised'}${ov ? `<br><span class="pill ${o.subjectType}">${o.subjectType === 'union' ? 'Personal union under' : 'Vassal of'}</span> ${esc(ov.name)}` : ''}${p.ctrl && p.ctrl !== p.own ? ` (occupied by ${esc(S.nations[p.ctrl]?.name || 'rebels')})` : ''}<br>Development ${devOf(p)} · ${p.t} · ${p.g.replace('_', ' ')}${p.sa != null && p.sa >= 0 ? `<br>State: ${esc(stateName(S, p.sa))}${o && isTerritory(S, p) ? ' (territory)' : ''}` : ''}`;
-      if (map.armySel && S.armies[map.armySel]?.owner === S.player) html += `<br><i>Right-click to march here (shift: add a waypoint)</i><br>Supply limit here: ${supplyLimit(S, p, S.player)} regiments`;
+      html = `<b>${esc(p.name)}</b><br>${o ? `${flagSVG(o, 16)} ${esc(o.name)}` : 'Uncolonised'}${ov ? `<br><span class="pill ${o.subjectType}">${({ union: 'Personal union under', tributary: 'Tributary of', march: 'March of', appanage: 'Appanage of', soyurghal: 'Soyurghal of', brother: 'Brother realm of' })[o.subjectType] || 'Vassal of'}</span> ${esc(ov.name)}` : ''}${p.ctrl && p.ctrl !== p.own ? ` (occupied by ${esc(S.nations[p.ctrl]?.name || 'rebels')})` : ''}<br>Development ${devOf(p)} · ${p.t} · ${p.g.replace('_', ' ')}${p.sa != null && p.sa >= 0 ? `<br>State: ${esc(stateName(S, p.sa))}${o && isTerritory(S, p) ? ' (territory)' : ''}` : ''}`;
+      if (map.armySel && S.armies[map.armySel]?.owner === S.player) html += `<br><i>${moveTarget ? '<b>Click to send the army here</b>' : 'Select an army, then click Move (M) or right-click here to march'}</i><br>Supply limit here: ${supplyLimit(S, p, S.player)} regiments`;
     } else if (p && p.k === 'w') html = `<b>${esc(p.name)}</b><br>Wasteland, impassable`;
     else if (p && p.k === 's') html = `<b>${esc(p.name)}</b>`;
   }
@@ -162,10 +172,18 @@ function hover(e) {
   tip.style.left = Math.min(innerWidth - 260, e.clientX + 16) + 'px'; tip.style.top = Math.min(innerHeight - 90, e.clientY + 16) + 'px';
 }
 function click(e) {
+  // Move mode: the next click on the map is where the selected army (or fleet) goes, whatever is drawn there
+  if (moveTarget && S.player) {
+    const id = map.provinceAt(e.clientX, e.clientY); const t = moveTarget; setMoveTarget(null);
+    if (id == null) { flash('That is not a province. Click a province on the map.'); return; }
+    const err = t.fleet != null ? act.moveFleet(S, t.fleet, id) : act.move(S, t.army, id);
+    if (err) flash(err); else toast(`${t.fleet != null ? 'Sailing' : 'Marching'} to ${S.provinces[id].name}`);
+    return;
+  }
   const f = map.fleetAt(e.clientX, e.clientY);
-  if (f != null && S.fleets[f]) { map.fleetSel = f; map.armySel = null; if (S.fleets[f].owner === S.player) openTab('navy'); return; }
+  if (f != null && S.fleets[f]) { map.fleetSel = f; map.armySel = null; if (S.fleets[f].owner === S.player) { openTab('navy'); if ($('#moveModeBox')?.checked) setMoveTarget({ fleet: f }); } return; }
   const a = map.armyAt(e.clientX, e.clientY);
-  if (a != null) { map.armySel = a; map.fleetSel = null; const ar = S.armies[a]; if (ar.owner === S.player) openTab('military'); else selectProvince(ar.loc); return; }
+  if (a != null) { map.armySel = a; map.fleetSel = null; const ar = S.armies[a]; if (ar.owner === S.player) { openTab('military'); if ($('#moveModeBox')?.checked) setMoveTarget({ army: a }); } else selectProvince(ar.loc); return; }
   map.armySel = null; map.fleetSel = null;
   const id = map.provinceAt(e.clientX, e.clientY);
   const p = S.provinces[id];
@@ -198,7 +216,7 @@ function onPanelClick(e) {
     case 'adv': { const n = S.nations[S.player]; n.adv = n.adv || { adm: 0, dip: 0, mil: 0 }; n.adv[A[0]] = Math.max(0, Math.min(3, n.adv[A[0]] + A[1])); break; }
     case 'nation': selNation = A[0]; openTab('diplomacy'); return;
     case 'goto': map.centerOn(A[0]); selectProvince(A[0]); return;
-    case 'army': map.armySel = A[0]; map.fleetSel = null; map.centerOn(S.armies[A[0]].loc); break;
+    case 'army': map.armySel = A[0]; map.fleetSel = null; map.centerOn(S.armies[A[0]].loc); if ($('#moveModeBox')?.checked && S.armies[A[0]]?.owner === S.player) setMoveTarget({ army: A[0] }); break;
     case 'fleet': map.fleetSel = A[0]; map.armySel = null; map.centerOn(S.fleets[A[0]].loc); break;
     case 'splitFleet': err = act.splitFleet(S, A[0]); break;
     case 'mergeFleets': err = act.mergeFleets(S, A[0]); break;
@@ -209,6 +227,22 @@ function onPanelClick(e) {
     case 'seizeLand': err = act.seizeLand(S); break;
     case 'grantLand': err = act.grantLand(S, A[0]); break;
     case 'goldenEra': err = act.goldenEra(S); break;
+    case 'faith': err = act.faith(S, A[0]); break;
+    case 'focus': err = act.focus(S, A[0]); break;
+    case 'drill': err = act.drill(S, A[0]); break;
+    case 'slacken': err = act.slacken(S); break;
+    case 'dismantleHRE': err = act.dismantleHRE(S); break;
+    case 'forcedMarch': err = act.forcedMarch(S, A[0]); break;
+    case 'tradeCompany': err = act.tradeCompany(S, A[0]); break;
+    case 'provoke': err = act.provoke(S, A[0]); break;
+    case 'concentrate': err = act.concentrate(S, A[0]); break;
+    case 'raze': err = act.raze(S, A[0]); break;
+    case 'celestial': err = act.celestial(S); break;
+    case 'bull': err = act.bull(S, A[0]); break;
+    case 'defender': err = act.defender(S); break;
+    case 'parliament': err = act.parliament(S, A[0]); break;
+    case 'militarize': err = act.militarize(S); break;
+    case 'papal': err = act.papal(S, A[0]); break;
     case 'takeLoan': err = act.takeLoan(S); break;
     case 'makeState': err = act.makeState(S, A[0]); break;
     case 'coreP': err = act.core(S, A[0]); break;
@@ -291,6 +325,20 @@ function draggable(win, handle) {
   handle.addEventListener('pointermove', e => { if (!start) return; win.style.left = Math.max(0, Math.min(innerWidth - 80, e.clientX - start[0])) + 'px'; win.style.top = Math.max(0, Math.min(innerHeight - 40, e.clientY - start[1])) + 'px'; win.style.transform = 'none'; });
   handle.addEventListener('pointerup', () => { start = null; win.classList.remove('moving'); });
 }
+// move mode and the big warning flash
+let moveTarget = null;
+function setMoveTarget(t) { moveTarget = t; document.body.classList.toggle('moving', !!t); updateMoveBar(); }
+function updateMoveBar() {
+  const bar = $('#movebar'); if (!bar || !S) return;
+  const ar = map.armySel != null && S.armies[map.armySel]?.owner === S.player ? S.armies[map.armySel] : null;
+  const fl = !ar && map.fleetSel != null && S.fleets?.[map.fleetSel]?.owner === S.player ? S.fleets[map.fleetSel] : null;
+  if (!ar && !fl) { bar.hidden = true; if (moveTarget) setMoveTarget(null); return; }
+  bar.hidden = false;
+  const what = ar ? `${Math.round(menOf(ar) / 100) / 10}k army at ${S.provinces[ar.loc].name}` : `fleet at ${S.provinces[fl.loc].name}`;
+  bar.innerHTML = moveTarget ? `<b>Click the province to send the ${esc(what)}</b><button data-mv="cancel">Cancel (Esc)</button>`
+    : `<span>${esc(what)}</span><button data-mv="move" class="primary">Move… (M)</button>`;
+}
+function flash(msg) { const f = $('#flash'); f.textContent = msg; f.hidden = false; f.classList.remove('show'); void f.offsetWidth; f.classList.add('show'); clearTimeout(flash.t); flash.t = setTimeout(() => { f.hidden = true; }, 5000); }
 function toast(msg) { const d = document.createElement('div'); d.textContent = msg; $('#toast').append(d); setTimeout(() => d.remove(), 3200); }
 
 // ---------------- panels ----------------
@@ -418,6 +466,12 @@ function renderProvince() {
   if (p.coreProgress) h += row('Coring', `${Math.round(p.coreProgress.months / 36 * 100)}%`);
   if (p.colony) h += row('Colony', `${Math.round(p.colony.settlers)} / 1000 settlers`);
   if (mine && !p.cores.includes(me.tag)) h += row('Core', p.coreProgress ? `coring ${Math.round(p.coreProgress.months / (CONFIG.economy.coreYears * 12) * 100)}%` : `<button data-act="coreHere">Create core (${coreCost(S, me, p)} ADM)</button>`);
+  if (mine) { const b = [];
+    if (p.unrest >= 3) b.push(`<button data-act="provoke:${p.id}" title="Rebels rise now, 50% larger; afterwards no unrest here for 10 years">Provoke revolt</button>`);
+    if (p.id !== me.capital && devOf(p) >= 6) b.push(`<button data-act="concentrate:${p.id}" title="50 adm: this province loses half its development, the capital gains a quarter">Concentrate development</button>`);
+    if (DLC.canTradeCompany(S, me, p)) b.push(`<button data-act="tradeCompany:${p.id}" title="Trade companies: double trade power, full goods, a tenth of the tax, governing capacity at 25%">${p.tc ? 'Leave trade company' : 'Add to trade company'}</button>`);
+    if (DLC.isHorde(me) && !p.cores.includes(me.tag)) b.push(`<button data-act="raze:${p.id}" title="Destroy two-thirds of its development for monarch power and gold">Raze</button>`);
+    if (b.length) h += `<div class="btns">${b.join('')}</div>`; }
   if (mine && p.unrest >= 1 && !((p.suppressUntil || 0) > S.day)) h += row('Unrest', `${p.unrest.toFixed(1)} <button data-act="suppressHere">Suppress (${Math.round(10 + p.unrest * 6)} MIL)</button>`);
   if (p.sa != null && p.sa >= 0) h += row('State', `${esc(stateName(S, p.sa))}${own ? (isTerritory(S, p) ? ' <span class="pill">territory: half income</span>' : ' <span class="pill">state</span>') : ''}${mine && isTerritory(S, p) ? ` <button data-act="makeState:${p.sa}">Make state (${stateCost(S, me, p.sa)} ADM)</button>` : ''}`);
   if (p.coal) h += row('Coal', 'coal seams — a furnace can be built once Industrialization is embraced');
@@ -451,13 +505,20 @@ function renderTab() {
   const sect = (title, body) => `<div class="section"><h4>${title}</h4>${body}</div>`;
   if (!me && tab && !['ledger', 'log'].includes(tab)) { el.innerHTML = '<p class="note">Observer mode: the whole world is AI-controlled. Use the Ledger and Log to follow history.</p>'; return; }
   if (tab === 'court') {
-    h += `<h3>${flagSVG(me, 30)} ${esc(me.name)}</h3><div class="note">${me.gov[0].toUpperCase() + me.gov.slice(1)} · ${me.rel} · ${me.techGroup.replace('_', ' ')} technology${me.emperor ? ' · Holy Roman Emperor' : me.hre ? ' · prince of the Empire' : ''}${me.subjectOf ? ` · ${me.subjectType === 'union' ? 'junior partner of' : 'vassal of'} ${esc(S.nations[me.subjectOf]?.name || '')}` : ''}</div>`;
+    h += `<h3>${flagSVG(me, 30)} ${esc(me.name)}</h3><div class="note">${me.gov[0].toUpperCase() + me.gov.slice(1)} · ${me.rel} · ${me.techGroup.replace('_', ' ')} technology${me.emperor ? ' · Holy Roman Emperor' : me.hre ? ' · prince of the Empire' : ''}${me.subjectOf ? ` · ${({ union: 'junior partner of', tributary: 'tributary of', march: 'march of', appanage: 'appanage of', soyurghal: 'soyurghal of', brother: 'brother realm of' })[me.subjectType] || 'vassal of'} ${esc(S.nations[me.subjectOf]?.name || '')}` : ''}</div>`;
     if (S.doom?.[me.tag] !== undefined) h += sect(`Doom ${S.doom[me.tag].toFixed(0)}/100`, `<div class="bar loy ${S.doom[me.tag] > 50 ? 'low' : ''}"><i style="width:${S.doom[me.tag]}%"></i></div><p class="note">The gods must be fed. Doom rises every month; victories in battle (−3), conquered provinces (−5) and great sacrifices (−25, in Decisions) push it back. Above 50 it breeds unrest; at 100 the realm falls into crisis. Flower Wars give us a reason to fight every Mesoamerican neighbour.</p>`);
     if (me.daimyo) h += sect('Daimyo', `<p>We are a daimyo under the Shogun, ${esc(S.nations[me.daimyo]?.name || '')}. See the Shogunate button at the bottom right.</p>`);
     h += sect('Ruler', KV([['Name', esc(me.ruler.name)], ['Age', me.ruler.age], ['Administrative', me.ruler.adm], ['Diplomatic', me.ruler.dip], ['Military', me.ruler.mil]]));
     h += sect(`Stability ${me.stab}`, `${KV([['Prestige', Math.round(me.prestige)], ['War exhaustion', me.warExhaustion.toFixed(1), me.warExhaustion > 5 ? 'neg' : ''], ['Power projection', Math.round(me.powerProjection || 0)]])}<div class="btns"><button data-act="stab">Raise stability (${Math.round((100 + 20 * Math.max(0, me.stab)) * (1 + mod(me, 'stabCost')))} ADM)</button></div>`);
     h += sect('Advisors', `${['adm', 'dip', 'mil'].map(c => `<div class="row"><span>${{ adm: 'Administrative', dip: 'Diplomatic', mil: 'Military' }[c]} advisor, level ${me.adv?.[c] || 0}</span><span><button data-act="adv:${c}:-1">−</button> <button data-act="adv:${c}:1">+</button></span></div>`).join('')}<div class="note">Each level adds 1 power a month. Level 3 costs ${advisorPrice(S, 3).toFixed(1)} ducats a month.</div>`);
     h += sect('Monarch power', KV([['Administrative', Math.floor(me.pts.adm)], ['Diplomatic', Math.floor(me.pts.dip)], ['Military', Math.floor(me.pts.mil)]]));
+    h += sect('National focus', `<p class="note">+2 monthly power of one kind, −1 to the other two. It can change every 25 years.</p><div class="btns">${['adm', 'dip', 'mil'].map(c => `<button data-act="focus:${c}" ${me.focus === c ? 'class="on" disabled' : ''}>${{ adm: 'Administrative', dip: 'Diplomatic', mil: 'Military' }[c]}</button>`).join('')}<button data-act="focus:none" ${!me.focus ? 'disabled' : ''}>No focus</button></div>`);
+    { const fo = ST.FAITH_CHOICES[me.rel], dt = S.defenders?.[me.rel];
+      h += sect('Faith and army', `<button data-act="slacken" title="−5% professionalism: manpower recovers twice as fast for a year">Slacken recruitment standards</button>${KV([['Army professionalism', `${Math.round(me.professionalism || 0)}%`], ['Innovativeness', Math.round(me.innovativeness || 0)], ['Defender of the Faith', dt ? esc(S.nations[dt]?.name || dt) : 'none']])}
+        ${fo ? `<p class="note">Faith: ${fo.map(([id, name, fx]) => `<button data-act="faith:${id}" ${me.faith === id ? 'class="on" disabled' : ''} title="${esc(fxText(fx).map(x => x.text).join(', '))}">${esc(name)}</button>`).join(' ')}</p>` : ''}
+        ${!dt ? `<button data-act="defender" title="500 ducats. Bonuses grow with the number of independent realms of our faith.">Become Defender of the Faith (500)</button>` : ''}
+        ${ST.isPrussian(me) ? `<p class="note">Militarization ${Math.round(me.militarization || 0)}% — at 100%: +10% discipline, −20% army upkeep, +20% reinforcement. <button data-act="militarize">Militarize (50 mil)</button></p>` : ''}
+        ${ST.hasParliament(me) ? `<p class="note">Parliament ${(me.parlUntil || 0) > S.day ? `is satisfied until ${Math.floor(1444 + (me.parlUntil - 0) / 365.25)}` : 'awaits an act (or prestige falls)'}: ${ST.PARL_ISSUES.map(([id, name, fx]) => `<button data-act="parliament:${id}" title="${esc(fxText(fx).map(x => x.text).join(', '))}">${esc(name)}</button>`).join(' ')}</p>` : ''}`); }
     { const age = LG.ageOf(S.date.y), done = me.objectives?.[age.id] || [];
       h += sect(`${age.name} (${age.from}–${age.to > 1821 ? 1821 : age.to})`, `${LG.OBJECTIVES[age.id].map(([id, txt]) => `<div class="row"><span>${done.includes(id) ? '✔' : '○'} ${esc(txt)}</span></div>`).join('')}
         <p class="note">Complete 3 objectives of any age to start your one golden era: 50 years of +10% morale, −10% power costs and +10% goods.</p>
@@ -506,10 +567,10 @@ function renderTab() {
   }
   if (tab === 'subjects') {
     const mine = alive(S).filter(x => x.subjectOf === me.tag);
-    if (me.subjectOf) h += `<div class="section"><h4>Our overlord</h4>${flagSVG(S.nations[me.subjectOf], 20)} <b>${esc(S.nations[me.subjectOf].name)}</b> <span class="pill ${me.subjectType}">${me.subjectType === 'union' ? 'personal union' : 'vassal'}</span><p class="note">${me.subjectType === 'union' ? 'We share a ruler. We follow their wars, and after 100 years they may integrate us.' : 'We pay 10% of our taxes as tribute and fight in their wars.'}</p></div>`;
-    h += sect('Our subjects', mine.length ? `<table class="tbl"><tr><th>Realm</th><th>Type</th><th>Years</th><th></th></tr>${mine.map(x => `<tr class="click" data-act="nation:${x.tag}"><td>${flagSVG(x, 16)} ${esc(x.name)}</td><td><span class="pill ${x.subjectType}">${x.subjectType === 'union' ? 'Union' : 'Vassal'}</span></td><td>${x.subjectSince || 0}</td><td>${(x.subjectSince || 0) >= 10 ? `<button data-act="annex:${x.tag}">Annex (${Math.round(x.dev * 6)} DIP)</button>` : ''}</td></tr>`).join('')}</table>` : '<span class="note">None.</span>');
+    if (me.subjectOf) h += `<div class="section"><h4>Our overlord</h4>${flagSVG(S.nations[me.subjectOf], 20)} <b>${esc(S.nations[me.subjectOf].name)}</b> <span class="pill ${me.subjectType}">${({ union: 'personal union', tributary: 'tributary', march: 'march', appanage: 'appanage', soyurghal: 'soyurghal', brother: 'brother realm' })[me.subjectType] || 'vassal'}</span><p class="note">${({ union: 'We share a ruler. We follow their wars, and after 50 years they may integrate us.', tributary: 'We send them yearly tribute but fight our own wars. They cannot annex us.', march: 'We guard their frontier: +20% morale, +5% discipline, faster reinforcement. We pay no tribute and cannot be annexed.' })[me.subjectType] || 'We pay 10% of our taxes as tribute and fight in their wars.'}</p></div>`;
+    h += sect('Our subjects', mine.length ? `<table class="tbl"><tr><th>Realm</th><th>Type</th><th>Years</th><th></th></tr>${mine.map(x => `<tr class="click" data-act="nation:${x.tag}"><td>${flagSVG(x, 16)} ${esc(x.name)}</td><td><span class="pill ${x.subjectType}">${({ union: 'Union', tributary: 'Tributary', march: 'March', appanage: 'Appanage', soyurghal: 'Soyurghal', brother: 'Brother realm' })[x.subjectType] || 'Vassal'}</span></td><td>${x.subjectSince || 0}</td><td>${(x.subjectSince || 0) >= 10 ? `<button data-act="annex:${x.tag}">Annex (${Math.round(x.dev * 6)} DIP)</button>` : ''}</td></tr>`).join('')}</table>` : '<span class="note">None.</span>');
     const all = alive(S).filter(x => x.subjectOf && S.nations[x.subjectOf]?.alive).sort((a, b) => S.nations[b.subjectOf].dev - S.nations[a.subjectOf].dev).slice(0, 40);
-    h += sect('Subjects in the world', `<table class="tbl">${all.map(x => `<tr class="click" data-act="nation:${x.tag}"><td>${flagSVG(x, 14)} ${esc(x.name)}</td><td><span class="pill ${x.subjectType}">${x.subjectType === 'union' ? 'union under' : 'vassal of'}</span></td><td>${flagSVG(S.nations[x.subjectOf], 14)} ${esc(S.nations[x.subjectOf].name)}</td></tr>`).join('')}</table><p class="note">The Subjects map mode shows overlords and their subjects; on the political map subjects carry thin stripes of their overlord's colour.</p>`);
+    h += sect('Subjects in the world', `<table class="tbl">${all.map(x => `<tr class="click" data-act="nation:${x.tag}"><td>${flagSVG(x, 14)} ${esc(x.name)}</td><td><span class="pill ${x.subjectType}">${({ union: 'union under', tributary: 'tributary of', march: 'march of', appanage: 'appanage of', soyurghal: 'soyurghal of', brother: 'brother realm of' })[x.subjectType] || 'vassal of'}</span></td><td>${flagSVG(S.nations[x.subjectOf], 14)} ${esc(S.nations[x.subjectOf].name)}</td></tr>`).join('')}</table><p class="note">The Subjects map mode shows overlords and their subjects; on the political map subjects carry thin stripes of their overlord's colour.</p>`);
   }
   if (tab === 'navy') {
     const c = shipCount(S, me.tag), nfl = navalForceLimit(S, me), tot = c.heavy + c.light + c.galley + c.transport;
@@ -560,10 +621,10 @@ function renderTab() {
     h += `<h3>Army</h3>${row('Regiments', `${r.inf} infantry, ${r.cav} cavalry, ${r.art} artillery`)}${row('Force limit', forceLimit(S, me))}${row('Morale', st.morale.toFixed(2))}${row('Discipline', Math.round(st.discipline * 100) + '%')}${row('Combat width', st.width)}${row('Army tradition', Math.round(me.armyTradition))}`;
     const r2 = regimentsOf(S, me.tag), fl2 = forceLimit(S, me);
     if (r2.inf + r2.cav + r2.art > fl2) h += `<p class="note neg">Over the force limit: upkeep and inflation are rising.</p>`;
-    h += `<p class="note">Select an army, then right-click a province to march (shift + right-click adds a waypoint). Each province feeds a number of regiments set by its development and terrain (its supply limit); bigger stacks suffer attrition. Crossing the sea needs transports.</p>`;
+    h += `<p class="note">Select an army, then press Move (or the M key) and click the province it should go to. With the "next click moves it" box ticked, just select the army and click. Right-click also works (shift + right-click adds a waypoint). If a move is impossible, a red note says why. Each province feeds a number of regiments set by its development and terrain (its supply limit); bigger stacks suffer attrition. Crossing the sea needs transports.</p>`;
     for (const a of Object.values(S.armies).filter(a => a.owner === S.player)) {
       const sel = map.armySel === a.id, c = { inf: 0, cav: 0, art: 0 }; a.regs.forEach(x => c[x.type]++);
-      h += `<div class="mission ${sel ? 'open' : ''}"><b style="cursor:pointer" data-act="army:${a.id}">${Math.round(menOf(a) / 100) / 10}k at ${esc(S.provinces[a.loc].name)}</b><p>${c.inf} inf, ${c.cav} cav, ${c.art} art · supply ${a.regs.length}/${supplyLimit(S, S.provinces[a.loc], a.owner)}${a.attrition > 0.005 ? ` · <span class="neg">attrition ${(a.attrition * 100).toFixed(1)}%</span>` : ''}${a.path.length ? `, marching to ${esc(S.provinces[a.path[a.path.length - 1]].name)}` : ''}${a.battle ? ', in battle' : ''}${a.general ? `. General ${esc(a.general.name)} (fire ${a.general.fire}, shock ${a.general.shock}, manoeuvre ${a.general.man}, siege ${a.general.siege})` : ''}${a.regs.some(r => r.merc) ? `, ${a.regs.filter(r => r.merc).length} mercenary` : ''}</p>${sel ? `<div class="btns"><button data-act="split:${a.id}">Split</button><button data-act="merge:${a.id}">Merge armies here</button>${a.general ? '' : `<button data-act="general:${a.id}" title="Spend 50 Military power on a general. Skill depends on army tradition.">Recruit general</button>`}<button class="danger" data-act="disband:${a.id}">Disband</button></div>` : ''}</div>`;
+      h += `<div class="mission ${sel ? 'open' : ''}"><b style="cursor:pointer" data-act="army:${a.id}">${Math.round(menOf(a) / 100) / 10}k at ${esc(S.provinces[a.loc].name)}</b><p>${c.inf} inf, ${c.cav} cav, ${c.art} art · supply ${a.regs.length}/${supplyLimit(S, S.provinces[a.loc], a.owner)}${a.attrition > 0.005 ? ` · <span class="neg">attrition ${(a.attrition * 100).toFixed(1)}%</span>` : ''}${a.path.length ? `, marching to ${esc(S.provinces[a.path[a.path.length - 1]].name)}` : ''}${a.battle ? ', in battle' : ''}${a.general ? `. General ${esc(a.general.name)} (fire ${a.general.fire}, shock ${a.general.shock}, manoeuvre ${a.general.man}, siege ${a.general.siege})` : ''}${a.regs.some(r => r.merc) ? `, ${a.regs.filter(r => r.merc).length} mercenary` : ''}</p>${sel ? `<div class="btns"><button data-act="drill:${a.id}" title="Drill while standing still: up to +10% damage dealt and −25% damage taken (now ${Math.round(a.drill || 0)}%)">${a.drilling ? 'Stop drilling' : 'Drill army'} (${Math.round(a.drill || 0)}%)</button>${me.tech.adm >= 15 ? `<button data-act="forcedMarch:${a.id}" title="+50% speed, 2 military power per province entered">${a.forced ? 'Stop forced march' : 'Forced march'}</button>` : ''}<button data-act="split:${a.id}">Split</button><button data-act="merge:${a.id}">Merge armies here</button>${a.general ? '' : `<button data-act="general:${a.id}" title="Spend 50 Military power on a general. Skill depends on army tradition.">Recruit general</button>`}<button class="danger" data-act="disband:${a.id}">Disband</button></div>` : ''}</div>`;
     }
   }
   if (tab === 'missions') {
@@ -659,11 +720,13 @@ function renderWorld(force) {
   h += `</ol>${me?.emperor && next ? `<button class="primary" data-act="reform" ${H.ia >= 50 ? '' : 'disabled'}>Pass ${esc(next.name)}</button>` : ''}</section>`;
   const P = S.papacy || { inf: {} }, ctrl = S.nations[P.controller];
   const top = Object.entries(P.inf).filter(([t]) => S.nations[t]?.alive && S.nations[t].rel === 'catholic').sort((a, b) => b[1] - a[1]).slice(0, 6);
-  h += `<section><h3>The Papacy</h3><p>Controller: ${ctrl ? `${flagSVG(ctrl, 22)} <b>${esc(ctrl.name)}</b>` : 'none'}</p><p class="note">Catholic realms gain influence each month. Whoever has the most each New Year controls the Curia: diplomatic reputation +1, tax +5%, yearly prestige. The controller can excommunicate Catholic rulers.</p><table>${top.map(([t, v]) => `<tr class="${t === S.player ? 'me' : ''}"><td>${flagSVG(S.nations[t], 16)} ${esc(S.nations[t].name)}</td><td>${v.toFixed(0)}</td></tr>`).join('')}</table>`;
-  if (me?.rel === 'catholic') h += `<p>Our influence: ${(P.inf[me.tag] || 0).toFixed(0)}</p><button data-act="curia">Invest in the Curia (50 ducats, +10 influence)</button>`;
+  if (me && RL.canDismantle(S, me)) h += `<section><h3>Dismantle the Empire</h3><p class="note">We hold the Emperor's capital and every elector capital not allied to us.</p><button data-act="dismantleHRE">Dismantle the Holy Roman Empire</button></section>`;
+  h += `<section><h3>The Papacy</h3><p>Controller: ${ctrl ? `${flagSVG(ctrl, 22)} <b>${esc(ctrl.name)}</b>` : 'none'}</p><p class="note">Catholic realms gain influence each month. Whoever has the most each New Year controls the Curia: diplomatic reputation +1, −20% aggressive expansion, −10% advisor and stability cost, −5% technology cost, yearly prestige. The controller can excommunicate Catholic rulers.</p><table>${top.map(([t, v]) => `<tr class="${t === S.player ? 'me' : ''}"><td>${flagSVG(S.nations[t], 16)} ${esc(S.nations[t].name)}</td><td>${v.toFixed(0)}</td></tr>`).join('')}</table>`;
+  if (me?.rel === 'catholic') h += `<p>Our influence: ${(P.inf[me.tag] || 0).toFixed(0)}</p><button data-act="curia">Invest in the Curia (50 ducats, +10 influence)</button><p class="note">Papal favours (20 years, 30 influence):</p>${PAPAL_BUFFS.map(([id, name, fx]) => `<button data-act="papal:${id}" title="${esc(fxText(fx).map(x => x.text).join(', '))}">${esc(name)}</button>`).join(' ')} <button data-act="papal:stab">Stability +1 (50 influence)</button>${P.controller === me.tag ? `<p class="note">Golden Bull (one per pope, for every Catholic realm):</p>${DLC.GOLDEN_BULLS.map(([id, name]) => `<button data-act="bull:${id}" ${P.bull?.pope === P.since ? 'disabled' : ''}>${esc(name)}</button>`).join(' ')}` : ''}`;
   h += `</section>`;
   const C = S.celestial, ce = C && S.nations[C.tag];
   h += `<section><h3>Mandate of Heaven</h3>${ce ? `<p>${flagSVG(ce, 22)} Emperor of China: <b>${esc(ce.name)}</b></p><p>Mandate ${C.mandate.toFixed(0)}/100</p><div class="bar loy ${C.mandate < 50 ? 'low' : ''}"><i style="width:${C.mandate}%"></i></div>` : ''}<p class="note">Above 50 the Emperor enjoys lower stability costs, more taxes and less unrest; below 50 the realm grows restless. The Mandate rises with stability and peace, and falls with war, debt and occupation. Whoever takes Beijing from a failing Emperor can claim it.</p></section></div>`;
+  if (C?.tag === me?.tag) h = h.replace(/<\/section><\/div>$/, '') + `<p class="note">Celestial reforms passed: ${(C.reforms || []).length}/5. Each needs 70 mandate and costs 30.</p><button data-act="celestial" ${C.mandate >= 70 ? '' : 'disabled'}>Pass a Celestial reform</button></section></div>`;
   // one institution per window, opened from the buttons at the bottom right
   { const parts = h.replace('<div class="wgrid">', '').split('<section>').filter(x => x.trim()); const k = { hre: 0, papacy: 1, mandate: 2 }[worldTab] || 0;
     let extra = '';
