@@ -1,0 +1,5266 @@
+[
+{
+"name": "Aachen",
+"rgb": [
+158,
+51,
+167
+]
+},
+{
+"name": "Abenaki",
+"rgb": [
+49,
+114,
+90
+]
+},
+{
+"name": "Abihka",
+"rgb": [
+18,
+139,
+228
+]
+},
+{
+"name": "Aceh",
+"rgb": [
+87,
+136,
+171
+]
+},
+{
+"name": "Acoma",
+"rgb": [
+115,
+145,
+117
+]
+},
+{
+"name": "Adal",
+"rgb": [
+145,
+70,
+129
+]
+},
+{
+"name": "Afghanistan",
+"rgb": [
+102,
+128,
+51
+]
+},
+{
+"name": "Agconquin",
+"rgb": [
+4,
+162,
+77
+]
+},
+{
+"name": "Ainu",
+"rgb": [
+201,
+197,
+124
+]
+},
+{
+"name": "Air",
+"rgb": [
+31,
+31,
+163
+]
+},
+{
+"name": "Ajam",
+"rgb": [
+106,
+107,
+225
+]
+},
+{
+"name": "Ajuuraan",
+"rgb": [
+231,
+240,
+255
+]
+},
+{
+"name": "Albania",
+"rgb": [
+181,
+0,
+19
+]
+},
+{
+"name": "Alodia",
+"rgb": [
+135,
+143,
+180
+]
+},
+{
+"name": "Altamaha",
+"rgb": [
+197,
+28,
+147
+]
+},
+{
+"name": "Amago",
+"rgb": [
+204,
+94,
+58
+]
+},
+{
+"name": "Andhra",
+"rgb": [
+47,
+133,
+124
+]
+},
+{
+"name": "Ando",
+"rgb": [
+200,
+84,
+84
+]
+},
+{
+"name": "Anhalt",
+"rgb": [
+201,
+93,
+124
+]
+},
+{
+"name": "Anilco",
+"rgb": [
+82,
+30,
+157
+]
+},
+{
+"name": "Anizah",
+"rgb": [
+143,
+221,
+169
+]
+},
+{
+"name": "Ansbach",
+"rgb": [
+129,
+77,
+119
+]
+},
+{
+"name": "Antemoro",
+"rgb": [
+51,
+182,
+50
+]
+},
+{
+"name": "Apache",
+"rgb": [
+198,
+158,
+109
+]
+},
+{
+"name": "Aq Qoyunlu",
+"rgb": [
+30,
+49,
+139
+]
+},
+{
+"name": "Aragon",
+"rgb": [
+167,
+68,
+70
+]
+},
+{
+"name": "Arakan",
+"rgb": [
+210,
+210,
+151
+]
+},
+{
+"name": "Arapaho",
+"rgb": [
+121,
+9,
+65
+]
+},
+{
+"name": "Arawak",
+"rgb": [
+102,
+121,
+226
+]
+},
+{
+"name": "Ardabil",
+"rgb": [
+68,
+110,
+36
+]
+},
+{
+"name": "Ardalan",
+"rgb": [
+163,
+29,
+219
+]
+},
+{
+"name": "Arendaronon",
+"rgb": [
+78,
+139,
+61
+]
+},
+{
+"name": "Armagnac",
+"rgb": [
+187,
+206,
+248
+]
+},
+{
+"name": "Ashikaga",
+"rgb": [
+162,
+32,
+66
+]
+},
+{
+"name": "Assam",
+"rgb": [
+162,
+4,
+76
+]
+},
+{
+"name": "Assiniboine",
+"rgb": [
+25,
+123,
+48
+]
+},
+{
+"name": "Assiniboine",
+"rgb": [
+20,
+27,
+81
+]
+},
+{
+"name": "Atahachi",
+"rgb": [
+92,
+112,
+207
+]
+},
+{
+"name": "Athens",
+"rgb": [
+113,
+111,
+96
+]
+},
+{
+"name": "Attignawantan",
+"rgb": [
+61,
+247,
+197
+]
+},
+{
+"name": "Attigneenongnahac",
+"rgb": [
+215,
+184,
+42
+]
+},
+{
+"name": "Attiwandaron",
+"rgb": [
+51,
+255,
+136
+]
+},
+{
+"name": "Augsburg",
+"rgb": [
+20,
+188,
+118
+]
+},
+{
+"name": "Austria",
+"rgb": [
+220,
+220,
+220
+]
+},
+{
+"name": "Auvergne",
+"rgb": [
+222,
+158,
+77
+]
+},
+{
+"name": "Ava",
+"rgb": [
+97,
+138,
+99
+]
+},
+{
+"name": "Avaria",
+"rgb": [
+42,
+145,
+211
+]
+},
+{
+"name": "Awngthim",
+"rgb": [
+137,
+69,
+70
+]
+},
+{
+"name": "Ayutthaya",
+"rgb": [
+61,
+151,
+71
+]
+},
+{
+"name": "Aztec",
+"rgb": [
+48,
+149,
+21
+]
+},
+{
+"name": "Baden",
+"rgb": [
+117,
+161,
+66
+]
+},
+{
+"name": "Baghelkhand",
+"rgb": [
+123,
+14,
+149
+]
+},
+{
+"name": "Baglana",
+"rgb": [
+131,
+51,
+76
+]
+},
+{
+"name": "Bahmanis",
+"rgb": [
+49,
+174,
+190
+]
+},
+{
+"name": "Bali",
+"rgb": [
+200,
+96,
+74
+]
+},
+{
+"name": "Baluchistan",
+"rgb": [
+175,
+82,
+15
+]
+},
+{
+"name": "Bamberg",
+"rgb": [
+200,
+220,
+195
+]
+},
+{
+"name": "Banjar",
+"rgb": [
+171,
+174,
+41
+]
+},
+{
+"name": "Barus",
+"rgb": [
+201,
+34,
+54
+]
+},
+{
+"name": "Bastar",
+"rgb": [
+21,
+50,
+212
+]
+},
+{
+"name": "Bayreuth",
+"rgb": [
+210,
+210,
+37
+]
+},
+{
+"name": "Beja",
+"rgb": [
+229,
+243,
+104
+]
+},
+{
+"name": "Beloozero",
+"rgb": [
+66,
+32,
+82
+]
+},
+{
+"name": "Bengal",
+"rgb": [
+37,
+109,
+193
+]
+},
+{
+"name": "Benin",
+"rgb": [
+110,
+172,
+130
+]
+},
+{
+"name": "Berau",
+"rgb": [
+122,
+116,
+124
+]
+},
+{
+"name": "Berg",
+"rgb": [
+240,
+205,
+141
+]
+},
+{
+"name": "Betsimisaraka",
+"rgb": [
+220,
+57,
+58
+]
+},
+{
+"name": "Biapas",
+"rgb": [
+219,
+152,
+45
+]
+},
+{
+"name": "Bishnupur",
+"rgb": [
+80,
+177,
+138
+]
+},
+{
+"name": "Bitlis",
+"rgb": [
+232,
+255,
+217
+]
+},
+{
+"name": "Blackfoot",
+"rgb": [
+101,
+153,
+255
+]
+},
+{
+"name": "Blambangan",
+"rgb": [
+169,
+61,
+32
+]
+},
+{
+"name": "Bohemia",
+"rgb": [
+161,
+139,
+40
+]
+},
+{
+"name": "Bologna",
+"rgb": [
+235,
+95,
+0
+]
+},
+{
+"name": "Bone",
+"rgb": [
+144,
+86,
+70
+]
+},
+{
+"name": "Bonoman",
+"rgb": [
+163,
+40,
+25
+]
+},
+{
+"name": "Bosnia",
+"rgb": [
+241,
+167,
+130
+]
+},
+{
+"name": "Bourbonnais",
+"rgb": [
+0,
+140,
+165
+]
+},
+{
+"name": "Brabant",
+"rgb": [
+118,
+193,
+154
+]
+},
+{
+"name": "Brandenburg",
+"rgb": [
+121,
+91,
+89
+]
+},
+{
+"name": "Bregenz",
+"rgb": [
+101,
+189,
+24
+]
+},
+{
+"name": "Bremen",
+"rgb": [
+33,
+101,
+136
+]
+},
+{
+"name": "Brittany",
+"rgb": [
+114,
+99,
+148
+]
+},
+{
+"name": "Brunei",
+"rgb": [
+41,
+89,
+173
+]
+},
+{
+"name": "Brunswick",
+"rgb": [
+115,
+92,
+38
+]
+},
+{
+"name": "Buganda",
+"rgb": [
+20,
+21,
+227
+]
+},
+{
+"name": "Buha",
+"rgb": [
+22,
+92,
+22
+]
+},
+{
+"name": "Bundelkhand",
+"rgb": [
+23,
+113,
+143
+]
+},
+{
+"name": "Bunyoro",
+"rgb": [
+175,
+24,
+67
+]
+},
+{
+"name": "Burgundy",
+"rgb": [
+148,
+27,
+68
+]
+},
+{
+"name": "Burundi",
+"rgb": [
+20,
+191,
+14
+]
+},
+{
+"name": "Busoga",
+"rgb": [
+213,
+184,
+111
+]
+},
+{
+"name": "Buton",
+"rgb": [
+207,
+201,
+40
+]
+},
+{
+"name": "Butua",
+"rgb": [
+181,
+45,
+45
+]
+},
+{
+"name": "Butuan",
+"rgb": [
+129,
+222,
+235
+]
+},
+{
+"name": "Byzantium",
+"rgb": [
+149,
+46,
+102
+]
+},
+{
+"name": "Caddo",
+"rgb": [
+125,
+31,
+29
+]
+},
+{
+"name": "Cahokia",
+"rgb": [
+59,
+15,
+50
+]
+},
+{
+"name": "Cajamarca",
+"rgb": [
+162,
+123,
+64
+]
+},
+{
+"name": "Calicut",
+"rgb": [
+60,
+154,
+31
+]
+},
+{
+"name": "Can Pech",
+"rgb": [
+133,
+136,
+21
+]
+},
+{
+"name": "Candar",
+"rgb": [
+114,
+70,
+103
+]
+},
+{
+"name": "Carib",
+"rgb": [
+53,
+120,
+25
+]
+},
+{
+"name": "Casqui",
+"rgb": [
+70,
+32,
+179
+]
+},
+{
+"name": "Castile",
+"rgb": [
+194,
+170,
+5
+]
+},
+{
+"name": "Cayuga",
+"rgb": [
+44,
+63,
+183
+]
+},
+{
+"name": "Cebu",
+"rgb": [
+45,
+214,
+46
+]
+},
+{
+"name": "Chachapoya",
+"rgb": [
+157,
+199,
+224
+]
+},
+{
+"name": "Chactemal",
+"rgb": [
+195,
+86,
+91
+]
+},
+{
+"name": "Chagatai",
+"rgb": [
+88,
+92,
+104
+]
+},
+{
+"name": "Chalahgawtha",
+"rgb": [
+195,
+18,
+152
+]
+},
+{
+"name": "Chalchaqui",
+"rgb": [
+73,
+44,
+126
+]
+},
+{
+"name": "Chanda",
+"rgb": [
+165,
+167,
+29
+]
+},
+{
+"name": "Charca",
+"rgb": [
+198,
+131,
+244
+]
+},
+{
+"name": "Charrua",
+"rgb": [
+174,
+151,
+145
+]
+},
+{
+"name": "Chavchuveny",
+"rgb": [
+132,
+146,
+195
+]
+},
+{
+"name": "Cherokee",
+"rgb": [
+106,
+145,
+39
+]
+},
+{
+"name": "Cheyenne",
+"rgb": [
+149,
+50,
+9
+]
+},
+{
+"name": "Chiaha",
+"rgb": [
+148,
+105,
+197
+]
+},
+{
+"name": "Chiba",
+"rgb": [
+32,
+56,
+68
+]
+},
+{
+"name": "Chichimeca",
+"rgb": [
+247,
+229,
+21
+]
+},
+{
+"name": "Chickasha",
+"rgb": [
+160,
+80,
+17
+]
+},
+{
+"name": "Chimu",
+"rgb": [
+39,
+122,
+125
+]
+},
+{
+"name": "Chinook",
+"rgb": [
+120,
+10,
+16
+]
+},
+{
+"name": "Chisca",
+"rgb": [
+111,
+79,
+4
+]
+},
+{
+"name": "Choctaw",
+"rgb": [
+0,
+46,
+59
+]
+},
+{
+"name": "Chokwe",
+"rgb": [
+99,
+160,
+39
+]
+},
+{
+"name": "Chompa",
+"rgb": [
+54,
+150,
+150
+]
+},
+{
+"name": "Chorti",
+"rgb": [
+94,
+96,
+12
+]
+},
+{
+"name": "Chukchi",
+"rgb": [
+97,
+94,
+163
+]
+},
+{
+"name": "Cilli",
+"rgb": [
+160,
+174,
+97
+]
+},
+{
+"name": "Circassia",
+"rgb": [
+42,
+107,
+17
+]
+},
+{
+"name": "Clanricarde",
+"rgb": [
+193,
+238,
+85
+]
+},
+{
+"name": "Cleves",
+"rgb": [
+174,
+176,
+113
+]
+},
+{
+"name": "Cocomes",
+"rgb": [
+194,
+236,
+92
+]
+},
+{
+"name": "Cofitachequi",
+"rgb": [
+188,
+103,
+110
+]
+},
+{
+"name": "Coixtlahuaca",
+"rgb": [
+59,
+18,
+220
+]
+},
+{
+"name": "Colima",
+"rgb": [
+198,
+149,
+21
+]
+},
+{
+"name": "Colla",
+"rgb": [
+188,
+234,
+159
+]
+},
+{
+"name": "Cologne",
+"rgb": [
+83,
+124,
+48
+]
+},
+{
+"name": "Comanche",
+"rgb": [
+96,
+56,
+18
+]
+},
+{
+"name": "Coosa",
+"rgb": [
+42,
+246,
+87
+]
+},
+{
+"name": "Coweta",
+"rgb": [
+18,
+39,
+184
+]
+},
+{
+"name": "Cree",
+"rgb": [
+28,
+188,
+180
+]
+},
+{
+"name": "Crimea",
+"rgb": [
+59,
+159,
+125
+]
+},
+{
+"name": "Croatia",
+"rgb": [
+104,
+93,
+247
+]
+},
+{
+"name": "Cusco",
+"rgb": [
+227,
+64,
+62
+]
+},
+{
+"name": "Cyprus",
+"rgb": [
+244,
+200,
+29
+]
+},
+{
+"name": "Dagbon",
+"rgb": [
+171,
+160,
+32
+]
+},
+{
+"name": "Dahomey",
+"rgb": [
+11,
+84,
+179
+]
+},
+{
+"name": "Dai Viet",
+"rgb": [
+137,
+117,
+90
+]
+},
+{
+"name": "Damot",
+"rgb": [
+243,
+106,
+0
+]
+},
+{
+"name": "Dang",
+"rgb": [
+212,
+193,
+66
+]
+},
+{
+"name": "Date",
+"rgb": [
+105,
+176,
+118
+]
+},
+{
+"name": "Dawasir",
+"rgb": [
+32,
+92,
+142
+]
+},
+{
+"name": "Delhi",
+"rgb": [
+155,
+200,
+42
+]
+},
+{
+"name": "Deli",
+"rgb": [
+68,
+94,
+85
+]
+},
+{
+"name": "Denmark",
+"rgb": [
+189,
+70,
+69
+]
+},
+{
+"name": "Desmond",
+"rgb": [
+178,
+90,
+89
+]
+},
+{
+"name": "Dhundar",
+"rgb": [
+97,
+110,
+96
+]
+},
+{
+"name": "Dithmarschen",
+"rgb": [
+73,
+194,
+213
+]
+},
+{
+"name": "Djerid",
+"rgb": [
+255,
+133,
+14
+]
+},
+{
+"name": "Donghai",
+"rgb": [
+245,
+148,
+77
+]
+},
+{
+"name": "Dongola",
+"rgb": [
+50,
+162,
+50
+]
+},
+{
+"name": "Dortmund",
+"rgb": [
+108,
+139,
+229
+]
+},
+{
+"name": "Doti",
+"rgb": [
+230,
+152,
+78
+]
+},
+{
+"name": "Dulkadir",
+"rgb": [
+233,
+255,
+217
+]
+},
+{
+"name": "East Frisia",
+"rgb": [
+189,
+32,
+15
+]
+},
+{
+"name": "England",
+"rgb": [
+190,
+30,
+20
+]
+},
+{
+"name": "Ennarea",
+"rgb": [
+214,
+190,
+38
+]
+},
+{
+"name": "Eora",
+"rgb": [
+201,
+150,
+104
+]
+},
+{
+"name": "Epirus",
+"rgb": [
+230,
+228,
+215
+]
+},
+{
+"name": "Erie",
+"rgb": [
+44,
+219,
+24
+]
+},
+{
+"name": "Ethiopia",
+"rgb": [
+56,
+120,
+191
+]
+},
+{
+"name": "Etowah",
+"rgb": [
+79,
+51,
+214
+]
+},
+{
+"name": "Fadl",
+"rgb": [
+95,
+148,
+39
+]
+},
+{
+"name": "Fars",
+"rgb": [
+232,
+205,
+0
+]
+},
+{
+"name": "Ferrara",
+"rgb": [
+21,
+128,
+22
+]
+},
+{
+"name": "Fezzan",
+"rgb": [
+113,
+175,
+150
+]
+},
+{
+"name": "Flanders",
+"rgb": [
+42,
+141,
+172
+]
+},
+{
+"name": "Florence",
+"rgb": [
+236,
+48,
+47
+]
+},
+{
+"name": "Foix",
+"rgb": [
+104,
+106,
+181
+]
+},
+{
+"name": "Fox",
+"rgb": [
+243,
+101,
+35
+]
+},
+{
+"name": "France",
+"rgb": [
+17,
+54,
+225
+]
+},
+{
+"name": "Frankfurt",
+"rgb": [
+243,
+200,
+33
+]
+},
+{
+"name": "Friesland",
+"rgb": [
+165,
+89,
+27
+]
+},
+{
+"name": "Garha",
+"rgb": [
+225,
+146,
+113
+]
+},
+{
+"name": "Garhwal",
+"rgb": [
+60,
+154,
+135
+]
+},
+{
+"name": "Garjat",
+"rgb": [
+109,
+135,
+64
+]
+},
+{
+"name": "Gazikumukh",
+"rgb": [
+163,
+93,
+31
+]
+},
+{
+"name": "Geneva",
+"rgb": [
+255,
+250,
+138
+]
+},
+{
+"name": "Genoa",
+"rgb": [
+218,
+216,
+56
+]
+},
+{
+"name": "Georgia",
+"rgb": [
+190,
+36,
+37
+]
+},
+{
+"name": "Gilan",
+"rgb": [
+215,
+208,
+14
+]
+},
+{
+"name": "Glogow",
+"rgb": [
+5,
+171,
+147
+]
+},
+{
+"name": "Gorkha",
+"rgb": [
+136,
+183,
+124
+]
+},
+{
+"name": "Goslar",
+"rgb": [
+88,
+46,
+147
+]
+},
+{
+"name": "Granada",
+"rgb": [
+210,
+220,
+174
+]
+},
+{
+"name": "Great Horde",
+"rgb": [
+192,
+179,
+127
+]
+},
+{
+"name": "Guamar",
+"rgb": [
+229,
+49,
+122
+]
+},
+{
+"name": "Guarani",
+"rgb": [
+192,
+90,
+67
+]
+},
+{
+"name": "Guge",
+"rgb": [
+50,
+37,
+125
+]
+},
+{
+"name": "Gujarat",
+"rgb": [
+231,
+223,
+106
+]
+},
+{
+"name": "Gwalior",
+"rgb": [
+151,
+237,
+144
+]
+},
+{
+"name": "Haasa",
+"rgb": [
+176,
+103,
+4
+]
+},
+{
+"name": "Hadiya",
+"rgb": [
+180,
+215,
+25
+]
+},
+{
+"name": "Hadoti",
+"rgb": [
+116,
+25,
+21
+]
+},
+{
+"name": "Hadramut",
+"rgb": [
+17,
+142,
+50
+]
+},
+{
+"name": "Haida",
+"rgb": [
+19,
+191,
+19
+]
+},
+{
+"name": "Haixi",
+"rgb": [
+152,
+166,
+237
+]
+},
+{
+"name": "Hamburg",
+"rgb": [
+226,
+95,
+7
+]
+},
+{
+"name": "Hasinai",
+"rgb": [
+171,
+191,
+31
+]
+},
+{
+"name": "Hatakeyama",
+"rgb": [
+105,
+130,
+28
+]
+},
+{
+"name": "Hathawekela",
+"rgb": [
+164,
+220,
+133
+]
+},
+{
+"name": "Hawaii",
+"rgb": [
+255,
+136,
+80
+]
+},
+{
+"name": "Hejaz",
+"rgb": [
+255,
+216,
+185
+]
+},
+{
+"name": "Herzegovina",
+"rgb": [
+72,
+113,
+159
+]
+},
+{
+"name": "Hesse",
+"rgb": [
+113,
+171,
+183
+]
+},
+{
+"name": "Hian Kayfa",
+"rgb": [
+205,
+109,
+46
+]
+},
+{
+"name": "Holland",
+"rgb": [
+156,
+95,
+99
+]
+},
+{
+"name": "Holstein",
+"rgb": [
+220,
+150,
+158
+]
+},
+{
+"name": "Hormuz",
+"rgb": [
+234,
+234,
+124
+]
+},
+{
+"name": "Hosokawa",
+"rgb": [
+49,
+103,
+69
+]
+},
+{
+"name": "Hsenwi",
+"rgb": [
+220,
+60,
+104
+]
+},
+{
+"name": "Hsipaw",
+"rgb": [
+186,
+148,
+251
+]
+},
+{
+"name": "Huastec",
+"rgb": [
+64,
+236,
+92
+]
+},
+{
+"name": "Hungary",
+"rgb": [
+152,
+85,
+92
+]
+},
+{
+"name": "Huyla",
+"rgb": [
+41,
+123,
+74
+]
+},
+{
+"name": "Ichisi",
+"rgb": [
+228,
+54,
+238
+]
+},
+{
+"name": "Ichma",
+"rgb": [
+165,
+10,
+34
+]
+},
+{
+"name": "Idar",
+"rgb": [
+32,
+100,
+182
+]
+},
+{
+"name": "Imagawa",
+"rgb": [
+220,
+203,
+25
+]
+},
+{
+"name": "Imereti",
+"rgb": [
+35,
+132,
+247
+]
+},
+{
+"name": "Imerina",
+"rgb": [
+42,
+43,
+184
+]
+},
+{
+"name": "Indrapura",
+"rgb": [
+210,
+190,
+253
+]
+},
+{
+"name": "Ingolstadt",
+"rgb": [
+67,
+162,
+214
+]
+},
+{
+"name": "Innu",
+"rgb": [
+9,
+64,
+6
+]
+},
+{
+"name": "Isleta",
+"rgb": [
+245,
+232,
+188
+]
+},
+{
+"name": "Isshiki",
+"rgb": [
+47,
+155,
+224
+]
+},
+{
+"name": "Ito",
+"rgb": [
+70,
+73,
+77
+]
+},
+{
+"name": "Itza",
+"rgb": [
+94,
+236,
+190
+]
+},
+{
+"name": "Jaffna",
+"rgb": [
+236,
+138,
+0
+]
+},
+{
+"name": "Jaisalmer",
+"rgb": [
+118,
+151,
+122
+]
+},
+{
+"name": "Jambi",
+"rgb": [
+222,
+228,
+192
+]
+},
+{
+"name": "Jangladesh",
+"rgb": [
+58,
+51,
+30
+]
+},
+{
+"name": "Janjiro",
+"rgb": [
+149,
+133,
+205
+]
+},
+{
+"name": "Jarai",
+"rgb": [
+199,
+244,
+189
+]
+},
+{
+"name": "Jaunpur",
+"rgb": [
+99,
+94,
+124
+]
+},
+{
+"name": "Jenné",
+"rgb": [
+55,
+158,
+198
+]
+},
+{
+"name": "Jeypore",
+"rgb": [
+236,
+173,
+220
+]
+},
+{
+"name": "Jhalavad",
+"rgb": [
+207,
+157,
+32
+]
+},
+{
+"name": "Jharkhand",
+"rgb": [
+129,
+161,
+85
+]
+},
+{
+"name": "Jianzhou",
+"rgb": [
+65,
+33,
+57
+]
+},
+{
+"name": "Joara",
+"rgb": [
+1,
+148,
+8
+]
+},
+{
+"name": "Jolof",
+"rgb": [
+215,
+215,
+125
+]
+},
+{
+"name": "Jumla",
+"rgb": [
+225,
+251,
+82
+]
+},
+{
+"name": "Junagarh",
+"rgb": [
+198,
+226,
+233
+]
+},
+{
+"name": "Kachar",
+"rgb": [
+63,
+20,
+177
+]
+},
+{
+"name": "Kaffa",
+"rgb": [
+150,
+0,
+25
+]
+},
+{
+"name": "Kalahandi",
+"rgb": [
+92,
+183,
+139
+]
+},
+{
+"name": "Kale",
+"rgb": [
+148,
+181,
+2
+]
+},
+{
+"name": "Kalinjar",
+"rgb": [
+254,
+254,
+0
+]
+},
+{
+"name": "Kalpi",
+"rgb": [
+21,
+14,
+85
+]
+},
+{
+"name": "Kalundwe",
+"rgb": [
+99,
+60,
+239
+]
+},
+{
+"name": "Kamchadals",
+"rgb": [
+182,
+143,
+148
+]
+},
+{
+"name": "Kamilaroi",
+"rgb": [
+60,
+148,
+110
+]
+},
+{
+"name": "Kandy",
+"rgb": [
+44,
+147,
+247
+]
+},
+{
+"name": "Kanem Bornu",
+"rgb": [
+30,
+130,
+162
+]
+},
+{
+"name": "Kangra",
+"rgb": [
+29,
+124,
+255
+]
+},
+{
+"name": "Kano",
+"rgb": [
+48,
+193,
+240
+]
+},
+{
+"name": "Kaqchikel",
+"rgb": [
+75,
+136,
+191
+]
+},
+{
+"name": "Kara Del",
+"rgb": [
+119,
+193,
+178
+]
+},
+{
+"name": "Karabakh",
+"rgb": [
+115,
+167,
+116
+]
+},
+{
+"name": "Karagwe",
+"rgb": [
+48,
+178,
+170
+]
+},
+{
+"name": "Karaman",
+"rgb": [
+90,
+159,
+190
+]
+},
+{
+"name": "Kasanje",
+"rgb": [
+199,
+160,
+39
+]
+},
+{
+"name": "Kashmir",
+"rgb": [
+61,
+149,
+30
+]
+},
+{
+"name": "Kasihta",
+"rgb": [
+75,
+162,
+171
+]
+},
+{
+"name": "Kaskankaham",
+"rgb": [
+247,
+128,
+104
+]
+},
+{
+"name": "Kathmandu",
+"rgb": [
+173,
+140,
+157
+]
+},
+{
+"name": "Katsina",
+"rgb": [
+149,
+249,
+197
+]
+},
+{
+"name": "Kauai",
+"rgb": [
+190,
+90,
+90
+]
+},
+{
+"name": "Kaurna",
+"rgb": [
+190,
+75,
+30
+]
+},
+{
+"name": "Kazan",
+"rgb": [
+97,
+102,
+134
+]
+},
+{
+"name": "Kazembe",
+"rgb": [
+199,
+160,
+239
+]
+},
+{
+"name": "Kedah",
+"rgb": [
+170,
+73,
+66
+]
+},
+{
+"name": "Kelantan",
+"rgb": [
+124,
+3,
+10
+]
+},
+{
+"name": "Keonhjar",
+"rgb": [
+237,
+204,
+2
+]
+},
+{
+"name": "Keres",
+"rgb": [
+162,
+27,
+57
+]
+},
+{
+"name": "Kham",
+"rgb": [
+33,
+168,
+102
+]
+},
+{
+"name": "Khandesh",
+"rgb": [
+138,
+151,
+103
+]
+},
+{
+"name": "Khodynt",
+"rgb": [
+164,
+182,
+144
+]
+},
+{
+"name": "Khorasan",
+"rgb": [
+129,
+168,
+223
+]
+},
+{
+"name": "Kiche",
+"rgb": [
+93,
+36,
+191
+]
+},
+{
+"name": "Kikondja",
+"rgb": [
+98,
+60,
+38
+]
+},
+{
+"name": "Kikuchi",
+"rgb": [
+248,
+184,
+97
+]
+},
+{
+"name": "Kildare",
+"rgb": [
+105,
+130,
+171
+]
+},
+{
+"name": "Kilwa",
+"rgb": [
+82,
+141,
+85
+]
+},
+{
+"name": "Kiowa",
+"rgb": [
+121,
+210,
+116
+]
+},
+{
+"name": "Kispoko",
+"rgb": [
+163,
+43,
+202
+]
+},
+{
+"name": "Kitabatake",
+"rgb": [
+113,
+104,
+107
+]
+},
+{
+"name": "Koch",
+"rgb": [
+163,
+66,
+75
+]
+},
+{
+"name": "Kochin",
+"rgb": [
+253,
+188,
+223
+]
+},
+{
+"name": "Koho",
+"rgb": [
+193,
+125,
+200
+]
+},
+{
+"name": "Koho",
+"rgb": [
+126,
+179,
+60
+]
+},
+{
+"name": "Kolathunad",
+"rgb": [
+186,
+21,
+64
+]
+},
+{
+"name": "Kong",
+"rgb": [
+138,
+98,
+195
+]
+},
+{
+"name": "Kongo",
+"rgb": [
+198,
+160,
+139
+]
+},
+{
+"name": "Kono",
+"rgb": [
+22,
+94,
+131
+]
+},
+{
+"name": "Konstanz",
+"rgb": [
+255,
+133,
+56
+]
+},
+{
+"name": "Korchin",
+"rgb": [
+221,
+93,
+170
+]
+},
+{
+"name": "Korea",
+"rgb": [
+24,
+52,
+177
+]
+},
+{
+"name": "Kotte",
+"rgb": [
+63,
+118,
+70
+]
+},
+{
+"name": "Kuba",
+"rgb": [
+159,
+60,
+188
+]
+},
+{
+"name": "Kumaon",
+"rgb": [
+135,
+219,
+134
+]
+},
+{
+"name": "Kutai",
+"rgb": [
+178,
+116,
+221
+]
+},
+{
+"name": "Kutch",
+"rgb": [
+212,
+84,
+54
+]
+},
+{
+"name": "Ladakh",
+"rgb": [
+23,
+110,
+91
+]
+},
+{
+"name": "Lan Na",
+"rgb": [
+74,
+92,
+128
+]
+},
+{
+"name": "Lan Xang",
+"rgb": [
+209,
+46,
+27
+]
+},
+{
+"name": "Landshut",
+"rgb": [
+35,
+219,
+239
+]
+},
+{
+"name": "Larrakia",
+"rgb": [
+220,
+183,
+68
+]
+},
+{
+"name": "Lau",
+"rgb": [
+249,
+220,
+180
+]
+},
+{
+"name": "Leinster",
+"rgb": [
+47,
+164,
+50
+]
+},
+{
+"name": "Lenape",
+"rgb": [
+76,
+109,
+150
+]
+},
+{
+"name": "Liege",
+"rgb": [
+150,
+186,
+38
+]
+},
+{
+"name": "Ligor",
+"rgb": [
+15,
+114,
+124
+]
+},
+{
+"name": "Limbuwan",
+"rgb": [
+181,
+113,
+2
+]
+},
+{
+"name": "Lipan",
+"rgb": [
+98,
+58,
+110
+]
+},
+{
+"name": "Lithuania",
+"rgb": [
+155,
+69,
+116
+]
+},
+{
+"name": "Livonian Order",
+"rgb": [
+125,
+29,
+100
+]
+},
+{
+"name": "Loango",
+"rgb": [
+201,
+201,
+85
+]
+},
+{
+"name": "Lorraine",
+"rgb": [
+114,
+142,
+205
+]
+},
+{
+"name": "Luba",
+"rgb": [
+97,
+208,
+251
+]
+},
+{
+"name": "Lucca",
+"rgb": [
+145,
+251,
+81
+]
+},
+{
+"name": "Lunda",
+"rgb": [
+199,
+60,
+39
+]
+},
+{
+"name": "Lundu",
+"rgb": [
+112,
+32,
+223
+]
+},
+{
+"name": "Luristan",
+"rgb": [
+206,
+213,
+47
+]
+},
+{
+"name": "Luwu",
+"rgb": [
+131,
+133,
+195
+]
+},
+{
+"name": "Lübeck",
+"rgb": [
+156,
+178,
+189
+]
+},
+{
+"name": "Lüneburg",
+"rgb": [
+135,
+109,
+148
+]
+},
+{
+"name": "Madurai",
+"rgb": [
+230,
+87,
+87
+]
+},
+{
+"name": "Madyas",
+"rgb": [
+208,
+144,
+54
+]
+},
+{
+"name": "Magdeburg",
+"rgb": [
+188,
+115,
+100
+]
+},
+{
+"name": "Maguindanao",
+"rgb": [
+120,
+32,
+30
+]
+},
+{
+"name": "Mahafaly",
+"rgb": [
+187,
+96,
+192
+]
+},
+{
+"name": "Mahican",
+"rgb": [
+148,
+149,
+27
+]
+},
+{
+"name": "Mahra",
+"rgb": [
+53,
+191,
+176
+]
+},
+{
+"name": "Mainz",
+"rgb": [
+177,
+145,
+86
+]
+},
+{
+"name": "Majapahit",
+"rgb": [
+200,
+29,
+55
+]
+},
+{
+"name": "Makassar",
+"rgb": [
+118,
+178,
+128
+]
+},
+{
+"name": "Makua",
+"rgb": [
+147,
+146,
+63
+]
+},
+{
+"name": "Makuria",
+"rgb": [
+184,
+80,
+51
+]
+},
+{
+"name": "Malacca",
+"rgb": [
+101,
+96,
+198
+]
+},
+{
+"name": "Maldives",
+"rgb": [
+173,
+28,
+28
+]
+},
+{
+"name": "Malgana",
+"rgb": [
+190,
+185,
+93
+]
+},
+{
+"name": "Mali",
+"rgb": [
+255,
+255,
+184
+]
+},
+{
+"name": "Malindi",
+"rgb": [
+153,
+209,
+134
+]
+},
+{
+"name": "Maliseet",
+"rgb": [
+151,
+95,
+20
+]
+},
+{
+"name": "Malwa",
+"rgb": [
+192,
+5,
+23
+]
+},
+{
+"name": "Mamluks",
+"rgb": [
+188,
+166,
+93
+]
+},
+{
+"name": "Manipur",
+"rgb": [
+149,
+191,
+117
+]
+},
+{
+"name": "Mantua",
+"rgb": [
+191,
+82,
+101
+]
+},
+{
+"name": "Mapuche",
+"rgb": [
+225,
+71,
+35
+]
+},
+{
+"name": "Marameg",
+"rgb": [
+237,
+173,
+101
+]
+},
+{
+"name": "Maravi",
+"rgb": [
+168,
+34,
+33
+]
+},
+{
+"name": "Marehan",
+"rgb": [
+6,
+42,
+120
+]
+},
+{
+"name": "Marrakech",
+"rgb": [
+85,
+242,
+223
+]
+},
+{
+"name": "Masovia",
+"rgb": [
+195,
+148,
+154
+]
+},
+{
+"name": "Matlatzinca",
+"rgb": [
+78,
+149,
+191
+]
+},
+{
+"name": "Maui",
+"rgb": [
+65,
+139,
+60
+]
+},
+{
+"name": "Maynila",
+"rgb": [
+55,
+32,
+117
+]
+},
+{
+"name": "Mazandaran",
+"rgb": [
+216,
+143,
+87
+]
+},
+{
+"name": "Mecina",
+"rgb": [
+153,
+87,
+126
+]
+},
+{
+"name": "Mecklenburg",
+"rgb": [
+55,
+140,
+143
+]
+},
+{
+"name": "Medina",
+"rgb": [
+191,
+68,
+86
+]
+},
+{
+"name": "Medri Bahri",
+"rgb": [
+24,
+114,
+60
+]
+},
+{
+"name": "Memmingen",
+"rgb": [
+210,
+37,
+56
+]
+},
+{
+"name": "Mescalero",
+"rgb": [
+217,
+158,
+78
+]
+},
+{
+"name": "Mewar",
+"rgb": [
+139,
+130,
+22
+]
+},
+{
+"name": "Mewat",
+"rgb": [
+107,
+20,
+195
+]
+},
+{
+"name": "Miami",
+"rgb": [
+109,
+124,
+155
+]
+},
+{
+"name": "Mianjin",
+"rgb": [
+146,
+87,
+57
+]
+},
+{
+"name": "Mikhlaf",
+"rgb": [
+116,
+68,
+141
+]
+},
+{
+"name": "Mikmaq",
+"rgb": [
+109,
+48,
+51
+]
+},
+{
+"name": "Milan",
+"rgb": [
+167,
+108,
+146
+]
+},
+{
+"name": "Ming",
+"rgb": [
+179,
+129,
+104
+]
+},
+{
+"name": "Miskito",
+"rgb": [
+73,
+136,
+241
+]
+},
+{
+"name": "Mixtec",
+"rgb": [
+158,
+17,
+119
+]
+},
+{
+"name": "Mogadishu",
+"rgb": [
+211,
+175,
+54
+]
+},
+{
+"name": "Mohawk",
+"rgb": [
+243,
+151,
+42
+]
+},
+{
+"name": "Moldavia",
+"rgb": [
+135,
+157,
+23
+]
+},
+{
+"name": "Mombasa",
+"rgb": [
+168,
+53,
+54
+]
+},
+{
+"name": "Mong Kawng",
+"rgb": [
+44,
+52,
+64
+]
+},
+{
+"name": "Mong Mao",
+"rgb": [
+27,
+109,
+107
+]
+},
+{
+"name": "Mong Nai",
+"rgb": [
+172,
+163,
+6
+]
+},
+{
+"name": "Mong Pai",
+"rgb": [
+77,
+35,
+16
+]
+},
+{
+"name": "Mong Yang",
+"rgb": [
+41,
+82,
+174
+]
+},
+{
+"name": "Mongolia",
+"rgb": [
+109,
+153,
+66
+]
+},
+{
+"name": "Montferrat",
+"rgb": [
+96,
+183,
+6
+]
+},
+{
+"name": "Morocco",
+"rgb": [
+191,
+111,
+62
+]
+},
+{
+"name": "Mossi",
+"rgb": [
+26,
+128,
+45
+]
+},
+{
+"name": "Muani Phuang",
+"rgb": [
+170,
+76,
+48
+]
+},
+{
+"name": "Muisca",
+"rgb": [
+163,
+182,
+64
+]
+},
+{
+"name": "Mulhouse",
+"rgb": [
+155,
+170,
+137
+]
+},
+{
+"name": "Multan",
+"rgb": [
+94,
+138,
+213
+]
+},
+{
+"name": "Munich",
+"rgb": [
+19,
+102,
+152
+]
+},
+{
+"name": "Munster",
+"rgb": [
+149,
+232,
+150
+]
+},
+{
+"name": "Muscovy",
+"rgb": [
+206,
+181,
+97
+]
+},
+{
+"name": "Mushasha",
+"rgb": [
+140,
+102,
+153
+]
+},
+{
+"name": "Mutapa",
+"rgb": [
+186,
+164,
+78
+]
+},
+{
+"name": "Mysore",
+"rgb": [
+236,
+240,
+243
+]
+},
+{
+"name": "Mzab",
+"rgb": [
+186,
+172,
+208
+]
+},
+{
+"name": "Münster",
+"rgb": [
+205,
+103,
+80
+]
+},
+{
+"name": "Nagaur",
+"rgb": [
+247,
+160,
+56
+]
+},
+{
+"name": "Najd",
+"rgb": [
+50,
+106,
+71
+]
+},
+{
+"name": "Najran",
+"rgb": [
+110,
+159,
+225
+]
+},
+{
+"name": "Nakawe",
+"rgb": [
+229,
+92,
+20
+]
+},
+{
+"name": "Nanbu",
+"rgb": [
+39,
+100,
+157
+]
+},
+{
+"name": "Naples",
+"rgb": [
+99,
+49,
+150
+]
+},
+{
+"name": "Nassau",
+"rgb": [
+91,
+83,
+204
+]
+},
+{
+"name": "Natchez",
+"rgb": [
+155,
+42,
+171
+]
+},
+{
+"name": "Natchitoches",
+"rgb": [
+49,
+182,
+135
+]
+},
+{
+"name": "Navajo",
+"rgb": [
+126,
+180,
+154
+]
+},
+{
+"name": "Navarra",
+"rgb": [
+253,
+233,
+58
+]
+},
+{
+"name": "Naxos",
+"rgb": [
+24,
+50,
+123
+]
+},
+{
+"name": "Ndongo",
+"rgb": [
+99,
+60,
+139
+]
+},
+{
+"name": "Nevers",
+"rgb": [
+194,
+103,
+228
+]
+},
+{
+"name": "Ngapuhi",
+"rgb": [
+161,
+0,
+130
+]
+},
+{
+"name": "Ngati Awa",
+"rgb": [
+224,
+190,
+189
+]
+},
+{
+"name": "Ngati Kahungunu",
+"rgb": [
+144,
+218,
+119
+]
+},
+{
+"name": "Ngati Ranginui",
+"rgb": [
+200,
+215,
+130
+]
+},
+{
+"name": "Nivkh",
+"rgb": [
+105,
+226,
+234
+]
+},
+{
+"name": "Nkore",
+"rgb": [
+123,
+212,
+120
+]
+},
+{
+"name": "Nogai",
+"rgb": [
+0,
+120,
+145
+]
+},
+{
+"name": "Norway",
+"rgb": [
+118,
+165,
+185
+]
+},
+{
+"name": "Novgorod",
+"rgb": [
+97,
+126,
+36
+]
+},
+{
+"name": "Nupe",
+"rgb": [
+211,
+83,
+78
+]
+},
+{
+"name": "Nuremberg",
+"rgb": [
+242,
+112,
+14
+]
+},
+{
+"name": "Nyoongah",
+"rgb": [
+172,
+177,
+51
+]
+},
+{
+"name": "Oahu",
+"rgb": [
+150,
+131,
+65
+]
+},
+{
+"name": "Oda",
+"rgb": [
+223,
+4,
+26
+]
+},
+{
+"name": "Odoyev",
+"rgb": [
+43,
+136,
+206
+]
+},
+{
+"name": "Offaly",
+"rgb": [
+237,
+138,
+21
+]
+},
+{
+"name": "Ogasawara",
+"rgb": [
+201,
+126,
+145
+]
+},
+{
+"name": "Ohkay Owingeh",
+"rgb": [
+187,
+126,
+33
+]
+},
+{
+"name": "Oirat",
+"rgb": [
+201,
+183,
+178
+]
+},
+{
+"name": "Ojibwe",
+"rgb": [
+235,
+229,
+233
+]
+},
+{
+"name": "Oldenburg",
+"rgb": [
+147,
+131,
+118
+]
+},
+{
+"name": "Oman",
+"rgb": [
+97,
+133,
+152
+]
+},
+{
+"name": "Oneida",
+"rgb": [
+78,
+44,
+187
+]
+},
+{
+"name": "Oneota",
+"rgb": [
+128,
+31,
+64
+]
+},
+{
+"name": "Onondagaono",
+"rgb": [
+106,
+77,
+63
+]
+},
+{
+"name": "Opole",
+"rgb": [
+116,
+140,
+36
+]
+},
+{
+"name": "Orissa",
+"rgb": [
+210,
+105,
+47
+]
+},
+{
+"name": "Orleans",
+"rgb": [
+206,
+117,
+137
+]
+},
+{
+"name": "Ormond",
+"rgb": [
+219,
+224,
+59
+]
+},
+{
+"name": "Osage",
+"rgb": [
+251,
+246,
+103
+]
+},
+{
+"name": "Osheaga",
+"rgb": [
+133,
+175,
+31
+]
+},
+{
+"name": "Otomi",
+"rgb": [
+67,
+127,
+241
+]
+},
+{
+"name": "Otomo",
+"rgb": [
+122,
+72,
+65
+]
+},
+{
+"name": "Ottawa",
+"rgb": [
+2,
+48,
+20
+]
+},
+{
+"name": "Ottomans",
+"rgb": [
+126,
+204,
+120
+]
+},
+{
+"name": "Ouchi",
+"rgb": [
+215,
+145,
+145
+]
+},
+{
+"name": "Oyo",
+"rgb": [
+212,
+184,
+179
+]
+},
+{
+"name": "Pacaha",
+"rgb": [
+151,
+70,
+198
+]
+},
+{
+"name": "Pagarruyung",
+"rgb": [
+254,
+185,
+1
+]
+},
+{
+"name": "Pahajes",
+"rgb": [
+125,
+145,
+195
+]
+},
+{
+"name": "Pahang",
+"rgb": [
+98,
+186,
+170
+]
+},
+{
+"name": "Palawa",
+"rgb": [
+102,
+74,
+50
+]
+},
+{
+"name": "Palembang",
+"rgb": [
+163,
+68,
+149
+]
+},
+{
+"name": "Palitana",
+"rgb": [
+235,
+204,
+21
+]
+},
+{
+"name": "Pangasinan",
+"rgb": [
+67,
+22,
+58
+]
+},
+{
+"name": "Parlakhimidi",
+"rgb": [
+31,
+145,
+216
+]
+},
+{
+"name": "Pasai",
+"rgb": [
+226,
+81,
+94
+]
+},
+{
+"name": "Passau",
+"rgb": [
+239,
+99,
+134
+]
+},
+{
+"name": "Pate",
+"rgb": [
+105,
+111,
+209
+]
+},
+{
+"name": "Patna",
+"rgb": [
+114,
+25,
+99
+]
+},
+{
+"name": "Pattani",
+"rgb": [
+140,
+133,
+164
+]
+},
+{
+"name": "Pawnee",
+"rgb": [
+46,
+49,
+146
+]
+},
+{
+"name": "Pegu",
+"rgb": [
+139,
+209,
+160
+]
+},
+{
+"name": "Penapawsket",
+"rgb": [
+0,
+90,
+168
+]
+},
+{
+"name": "Peoria",
+"rgb": [
+67,
+18,
+187
+]
+},
+{
+"name": "Pequot",
+"rgb": [
+28,
+71,
+150
+]
+},
+{
+"name": "Perm",
+"rgb": [
+236,
+159,
+91
+]
+},
+{
+"name": "Perugia",
+"rgb": [
+157,
+174,
+218
+]
+},
+{
+"name": "Pima",
+"rgb": [
+163,
+96,
+10
+]
+},
+{
+"name": "Poland",
+"rgb": [
+197,
+92,
+106
+]
+},
+{
+"name": "Porbandar",
+"rgb": [
+178,
+36,
+200
+]
+},
+{
+"name": "Portugal",
+"rgb": [
+56,
+160,
+101
+]
+},
+{
+"name": "Potawatomi",
+"rgb": [
+60,
+184,
+121
+]
+},
+{
+"name": "Potiguara",
+"rgb": [
+31,
+164,
+121
+]
+},
+{
+"name": "Powhatan",
+"rgb": [
+255,
+247,
+154
+]
+},
+{
+"name": "Prome",
+"rgb": [
+154,
+3,
+22
+]
+},
+{
+"name": "Provence",
+"rgb": [
+82,
+155,
+156
+]
+},
+{
+"name": "Pskov",
+"rgb": [
+83,
+123,
+96
+]
+},
+{
+"name": "Qara Qoyunlu",
+"rgb": [
+54,
+117,
+135
+]
+},
+{
+"name": "Quito",
+"rgb": [
+196,
+126,
+126
+]
+},
+{
+"name": "Quizquiz",
+"rgb": [
+31,
+238,
+120
+]
+},
+{
+"name": "Ragusa",
+"rgb": [
+160,
+82,
+128
+]
+},
+{
+"name": "Ramazan",
+"rgb": [
+130,
+0,
+0
+]
+},
+{
+"name": "Rassids",
+"rgb": [
+204,
+10,
+10
+]
+},
+{
+"name": "Ratanpur",
+"rgb": [
+66,
+126,
+118
+]
+},
+{
+"name": "Regensburg",
+"rgb": [
+221,
+41,
+112
+]
+},
+{
+"name": "Rewa Kantha",
+"rgb": [
+70,
+130,
+61
+]
+},
+{
+"name": "Rha",
+"rgb": [
+219,
+113,
+11
+]
+},
+{
+"name": "Riga",
+"rgb": [
+183,
+176,
+194
+]
+},
+{
+"name": "Rostov",
+"rgb": [
+227,
+220,
+77
+]
+},
+{
+"name": "Rothenburg",
+"rgb": [
+209,
+15,
+15
+]
+},
+{
+"name": "Rwanda",
+"rgb": [
+212,
+160,
+19
+]
+},
+{
+"name": "Ryazan",
+"rgb": [
+146,
+134,
+76
+]
+},
+{
+"name": "Ryukyu",
+"rgb": [
+92,
+135,
+133
+]
+},
+{
+"name": "Sadiya",
+"rgb": [
+62,
+115,
+37
+]
+},
+{
+"name": "Sakalava",
+"rgb": [
+43,
+120,
+188
+]
+},
+{
+"name": "Salish",
+"rgb": [
+1,
+74,
+127
+]
+},
+{
+"name": "Saluzzo",
+"rgb": [
+138,
+185,
+203
+]
+},
+{
+"name": "Salzburg",
+"rgb": [
+129,
+109,
+10
+]
+},
+{
+"name": "Sambas",
+"rgb": [
+255,
+89,
+3
+]
+},
+{
+"name": "Samoa",
+"rgb": [
+99,
+55,
+54
+]
+},
+{
+"name": "Samtskhe",
+"rgb": [
+22,
+156,
+57
+]
+},
+{
+"name": "Sarig Yogir",
+"rgb": [
+219,
+206,
+94
+]
+},
+{
+"name": "Satake",
+"rgb": [
+3,
+135,
+95
+]
+},
+{
+"name": "Satapo",
+"rgb": [
+168,
+105,
+49
+]
+},
+{
+"name": "Savoy",
+"rgb": [
+236,
+196,
+231
+]
+},
+{
+"name": "Saxe-Lauenburg",
+"rgb": [
+79,
+140,
+99
+]
+},
+{
+"name": "Saxony",
+"rgb": [
+153,
+147,
+178
+]
+},
+{
+"name": "Scotland",
+"rgb": [
+184,
+162,
+6
+]
+},
+{
+"name": "Seneca",
+"rgb": [
+188,
+153,
+175
+]
+},
+{
+"name": "Serbia",
+"rgb": [
+165,
+72,
+57
+]
+},
+{
+"name": "Shammar",
+"rgb": [
+254,
+204,
+45
+]
+},
+{
+"name": "Shiba",
+"rgb": [
+1,
+163,
+176
+]
+},
+{
+"name": "Shimazu",
+"rgb": [
+100,
+49,
+142
+]
+},
+{
+"name": "Shirvan",
+"rgb": [
+98,
+206,
+253
+]
+},
+{
+"name": "Shoni",
+"rgb": [
+89,
+185,
+199
+]
+},
+{
+"name": "Shoshone",
+"rgb": [
+124,
+69,
+49
+]
+},
+{
+"name": "Siak",
+"rgb": [
+21,
+196,
+69
+]
+},
+{
+"name": "Siena",
+"rgb": [
+163,
+170,
+117
+]
+},
+{
+"name": "Sindh",
+"rgb": [
+134,
+104,
+84
+]
+},
+{
+"name": "Sioux",
+"rgb": [
+68,
+14,
+98
+]
+},
+{
+"name": "Sirhind",
+"rgb": [
+249,
+119,
+3
+]
+},
+{
+"name": "Sirmur",
+"rgb": [
+229,
+68,
+11
+]
+},
+{
+"name": "Sistan",
+"rgb": [
+225,
+73,
+55
+]
+},
+{
+"name": "Sligo",
+"rgb": [
+191,
+155,
+203
+]
+},
+{
+"name": "So",
+"rgb": [
+216,
+98,
+154
+]
+},
+{
+"name": "Sofala",
+"rgb": [
+249,
+139,
+14
+]
+},
+{
+"name": "Solon",
+"rgb": [
+33,
+119,
+116
+]
+},
+{
+"name": "Songhai",
+"rgb": [
+61,
+175,
+150
+]
+},
+{
+"name": "Stadacona",
+"rgb": [
+92,
+235,
+29
+]
+},
+{
+"name": "Stettin",
+"rgb": [
+33,
+119,
+58
+]
+},
+{
+"name": "Strasburg",
+"rgb": [
+245,
+223,
+15
+]
+},
+{
+"name": "Sukhothai",
+"rgb": [
+159,
+126,
+255
+]
+},
+{
+"name": "Sulu",
+"rgb": [
+90,
+162,
+144
+]
+},
+{
+"name": "Sunda",
+"rgb": [
+32,
+130,
+136
+]
+},
+{
+"name": "Sus",
+"rgb": [
+254,
+255,
+239
+]
+},
+{
+"name": "Susquehannock",
+"rgb": [
+126,
+24,
+63
+]
+},
+{
+"name": "Sweden",
+"rgb": [
+7,
+82,
+165
+]
+},
+{
+"name": "Switzerland",
+"rgb": [
+154,
+122,
+109
+]
+},
+{
+"name": "Tafilalt",
+"rgb": [
+140,
+46,
+99
+]
+},
+{
+"name": "Tahontaenrat",
+"rgb": [
+58,
+58,
+118
+]
+},
+{
+"name": "Tainui",
+"rgb": [
+110,
+50,
+50
+]
+},
+{
+"name": "Tairona",
+"rgb": [
+112,
+38,
+213
+]
+},
+{
+"name": "Takeda",
+"rgb": [
+234,
+85,
+5
+]
+},
+{
+"name": "Tapuia",
+"rgb": [
+193,
+179,
+66
+]
+},
+{
+"name": "Taranaki",
+"rgb": [
+235,
+190,
+109
+]
+},
+{
+"name": "Tarascan",
+"rgb": [
+157,
+18,
+19
+]
+},
+{
+"name": "Taungu",
+"rgb": [
+231,
+213,
+8
+]
+},
+{
+"name": "Telingana",
+"rgb": [
+157,
+163,
+225
+]
+},
+{
+"name": "Teotitlan",
+"rgb": [
+213,
+128,
+47
+]
+},
+{
+"name": "Ternate",
+"rgb": [
+176,
+231,
+63
+]
+},
+{
+"name": "Teutonic Order",
+"rgb": [
+103,
+105,
+104
+]
+},
+{
+"name": "The Isles",
+"rgb": [
+4,
+102,
+101
+]
+},
+{
+"name": "The Knights",
+"rgb": [
+106,
+127,
+184
+]
+},
+{
+"name": "The Palatinate",
+"rgb": [
+58,
+151,
+141
+]
+},
+{
+"name": "The Papal State",
+"rgb": [
+212,
+220,
+179
+]
+},
+{
+"name": "Theodoro",
+"rgb": [
+61,
+7,
+82
+]
+},
+{
+"name": "Thomond",
+"rgb": [
+103,
+136,
+141
+]
+},
+{
+"name": "Three Leagues",
+"rgb": [
+152,
+240,
+182
+]
+},
+{
+"name": "Thuringia",
+"rgb": [
+64,
+127,
+158
+]
+},
+{
+"name": "Tidore",
+"rgb": [
+134,
+186,
+187
+]
+},
+{
+"name": "Timbuktu",
+"rgb": [
+229,
+231,
+62
+]
+},
+{
+"name": "Timurids",
+"rgb": [
+211,
+0,
+39
+]
+},
+{
+"name": "Tionontate",
+"rgb": [
+95,
+182,
+212
+]
+},
+{
+"name": "Tirhut",
+"rgb": [
+51,
+166,
+72
+]
+},
+{
+"name": "Tiwi",
+"rgb": [
+55,
+134,
+15
+]
+},
+{
+"name": "Tlapanec",
+"rgb": [
+58,
+118,
+119
+]
+},
+{
+"name": "Tlaxcala",
+"rgb": [
+148,
+149,
+21
+]
+},
+{
+"name": "Tlemcen",
+"rgb": [
+40,
+109,
+140
+]
+},
+{
+"name": "Toki",
+"rgb": [
+86,
+83,
+162
+]
+},
+{
+"name": "Tokugawa",
+"rgb": [
+47,
+93,
+79
+]
+},
+{
+"name": "Tonala",
+"rgb": [
+98,
+149,
+122
+]
+},
+{
+"name": "Tondo",
+"rgb": [
+123,
+121,
+20
+]
+},
+{
+"name": "Tonga",
+"rgb": [
+225,
+201,
+95
+]
+},
+{
+"name": "Totonac",
+"rgb": [
+49,
+49,
+121
+]
+},
+{
+"name": "Touggourt",
+"rgb": [
+90,
+140,
+189
+]
+},
+{
+"name": "Transoxiana",
+"rgb": [
+50,
+185,
+191
+]
+},
+{
+"name": "Trebizond",
+"rgb": [
+40,
+164,
+156
+]
+},
+{
+"name": "Trent",
+"rgb": [
+148,
+122,
+151
+]
+},
+{
+"name": "Trier",
+"rgb": [
+208,
+104,
+42
+]
+},
+{
+"name": "Tripura",
+"rgb": [
+211,
+94,
+72
+]
+},
+{
+"name": "Tsang",
+"rgb": [
+38,
+101,
+255
+]
+},
+{
+"name": "Tsutsui",
+"rgb": [
+88,
+56,
+35
+]
+},
+{
+"name": "Tumbuka",
+"rgb": [
+161,
+225,
+201
+]
+},
+{
+"name": "Tunis",
+"rgb": [
+146,
+135,
+56
+]
+},
+{
+"name": "Tupinamba",
+"rgb": [
+157,
+210,
+192
+]
+},
+{
+"name": "Tupiniquim",
+"rgb": [
+211,
+111,
+83
+]
+},
+{
+"name": "Tuscarora",
+"rgb": [
+61,
+126,
+252
+]
+},
+{
+"name": "Tver",
+"rgb": [
+136,
+158,
+182
+]
+},
+{
+"name": "Tyo",
+"rgb": [
+98,
+160,
+139
+]
+},
+{
+"name": "Tyrconnell",
+"rgb": [
+42,
+190,
+226
+]
+},
+{
+"name": "Tyrone",
+"rgb": [
+130,
+101,
+85
+]
+},
+{
+"name": "Tzotzil",
+"rgb": [
+224,
+235,
+192
+]
+},
+{
+"name": "U",
+"rgb": [
+94,
+102,
+151
+]
+},
+{
+"name": "Udege",
+"rgb": [
+136,
+225,
+195
+]
+},
+{
+"name": "Uesugi",
+"rgb": [
+200,
+200,
+200
+]
+},
+{
+"name": "Ulm",
+"rgb": [
+202,
+202,
+202
+]
+},
+{
+"name": "Ulster",
+"rgb": [
+231,
+214,
+171
+]
+},
+{
+"name": "Urbino",
+"rgb": [
+62,
+151,
+178
+]
+},
+{
+"name": "Utrecht",
+"rgb": [
+222,
+198,
+64
+]
+},
+{
+"name": "Utsunomiya",
+"rgb": [
+220,
+184,
+96
+]
+},
+{
+"name": "Uzbek",
+"rgb": [
+89,
+134,
+167
+]
+},
+{
+"name": "Vanua Levu",
+"rgb": [
+196,
+90,
+136
+]
+},
+{
+"name": "Venad",
+"rgb": [
+134,
+165,
+117
+]
+},
+{
+"name": "Venice",
+"rgb": [
+53,
+167,
+157
+]
+},
+{
+"name": "Verden",
+"rgb": [
+227,
+212,
+35
+]
+},
+{
+"name": "Vijayanagar",
+"rgb": [
+244,
+195,
+24
+]
+},
+{
+"name": "Viti Levu",
+"rgb": [
+240,
+160,
+101
+]
+},
+{
+"name": "Waitaha",
+"rgb": [
+200,
+200,
+199
+]
+},
+{
+"name": "Wallachia",
+"rgb": [
+161,
+127,
+128
+]
+},
+{
+"name": "Wampanoag",
+"rgb": [
+94,
+5,
+209
+]
+},
+{
+"name": "Wanka",
+"rgb": [
+223,
+214,
+157
+]
+},
+{
+"name": "Warsangali",
+"rgb": [
+18,
+97,
+128
+]
+},
+{
+"name": "Welayta",
+"rgb": [
+202,
+200,
+175
+]
+},
+{
+"name": "Wenrohoron",
+"rgb": [
+220,
+131,
+127
+]
+},
+{
+"name": "Wichita",
+"rgb": [
+122,
+10,
+216
+]
+},
+{
+"name": "Wichiyena",
+"rgb": [
+92,
+72,
+141
+]
+},
+{
+"name": "Wolgast",
+"rgb": [
+236,
+178,
+18
+]
+},
+{
+"name": "Wurundjeri",
+"rgb": [
+101,
+138,
+42
+]
+},
+{
+"name": "Wurzburg",
+"rgb": [
+148,
+145,
+107
+]
+},
+{
+"name": "Württemberg",
+"rgb": [
+111,
+162,
+129
+]
+},
+{
+"name": "Xalisco",
+"rgb": [
+98,
+48,
+221
+]
+},
+{
+"name": "Xiu",
+"rgb": [
+94,
+236,
+90
+]
+},
+{
+"name": "Yaka",
+"rgb": [
+99,
+160,
+239
+]
+},
+{
+"name": "Yamana",
+"rgb": [
+140,
+72,
+129
+]
+},
+{
+"name": "Yanuwa",
+"rgb": [
+230,
+145,
+62
+]
+},
+{
+"name": "Yao",
+"rgb": [
+129,
+30,
+72
+]
+},
+{
+"name": "Yaqui",
+"rgb": [
+126,
+32,
+47
+]
+},
+{
+"name": "Yarkand",
+"rgb": [
+255,
+245,
+220
+]
+},
+{
+"name": "Yaroslavl",
+"rgb": [
+131,
+140,
+142
+]
+},
+{
+"name": "Yas",
+"rgb": [
+238,
+125,
+125
+]
+},
+{
+"name": "Yemen",
+"rgb": [
+106,
+37,
+45
+]
+},
+{
+"name": "Yeren",
+"rgb": [
+15,
+156,
+26
+]
+},
+{
+"name": "Yokotan",
+"rgb": [
+64,
+106,
+192
+]
+},
+{
+"name": "Yokuts",
+"rgb": [
+173,
+232,
+149
+]
+},
+{
+"name": "Yolngu",
+"rgb": [
+119,
+85,
+161
+]
+},
+{
+"name": "Zapotec",
+"rgb": [
+158,
+118,
+119
+]
+},
+{
+"name": "Zazzau",
+"rgb": [
+138,
+22,
+59
+]
+},
+{
+"name": "Zuni",
+"rgb": [
+63,
+128,
+108
+]
+}
+]
