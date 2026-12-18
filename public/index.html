@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Realms 1444</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath d=%22M2 1h12v9l-6 5-6-5z%22 fill=%22%23c9a24b%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="map"></canvas>
+
+<header id="top" hidden>
+  <div class="realm"><span id="swatch"></span><b id="realmName"></b></div>
+  <div class="stats" id="stats"></div>
+  <div class="clock">
+    <span id="date"></span>
+    <div class="speed" role="group" aria-label="Game speed">
+      <button data-speed="0" title="Pause (Space)">❚❚</button>
+      <button data-speed="1">1</button><button data-speed="2">2</button><button data-speed="3">3</button><button data-speed="4">4</button><button data-speed="5">5</button>
+    </div>
+  </div>
+</header>
+
+<nav id="modes" hidden aria-label="Map modes">
+  <button data-mode="political" class="on">Political</button><button data-mode="diplomatic">Diplomatic</button><button data-mode="terrain">Terrain</button><button data-mode="development">Development</button><button data-mode="religion">Religion</button><button data-mode="trade">Trade nodes</button><button data-mode="goods">Trade goods</button>
+</nav>
+
+<aside id="province" class="card" hidden></aside>
+<aside id="side" hidden>
+  <div class="tabs" role="tablist">
+    <button data-tab="realm" class="on">Realm</button><button data-tab="diplomacy">Diplomacy</button><button data-tab="military">Military</button><button data-tab="missions">Missions</button><button data-tab="ledger">Ledger</button><button data-tab="log">Log</button>
+  </div>
+  <div id="tab"></div>
+</aside>
+<div id="toast" aria-live="polite"></div>
+<div id="alerts" aria-live="polite"></div>
+<div id="tip" hidden></div>
+<section id="tree" class="window" hidden><header class="grip"><h2 id="treeTitle">Missions</h2><button class="x" aria-label="Close">×</button></header><div id="treeBody"></div></section>
+<div id="mtip" hidden></div>
+<section id="ideas" class="window" hidden><header class="grip"><h2>Ideas and policies</h2><button class="x" aria-label="Close">×</button></header><div class="wbody" id="ideasBody"></div></section>
+<section id="estates" class="window" hidden><header class="grip"><h2>Estates</h2><button class="x" aria-label="Close">×</button></header><div class="wbody" id="estatesBody"></div></section>
+
+<div id="modal" hidden><div class="letter" role="dialog" aria-modal="true" aria-labelledby="mTitle"><div class="seal"></div><header class="grip" title="Drag to move"><h2 id="mTitle"></h2></header><p id="mText"></p><div id="mOpts"></div></div></div>
+
+<section id="start">
+  <div class="intro">
+    <h1>Realms <span>1444</span></h1>
+    <p class="lede">11 November 1444. The Ottomans stand before Constantinople, England clings to Normandy and the Americas are unknown to Europe. Pick a realm.</p>
+    <div id="picks"></div>
+    <p class="hint">Or click any nation on the map, then press Start.</p>
+    <label>History <select id="history"><option value="plausible">Plausible: AI leans towards history</option><option value="historical">Historical: AI strongly follows history</option><option value="free">Free: no historical pull</option></select></label>
+    <div class="go"><button id="startBtn" class="primary" disabled>Start</button><button id="observe">Watch the AI</button><button id="loadBtn">Load save</button></div>
+    <p id="loading">Drawing 3,300 provinces…</p>
+    <p class="hint">Province shapes based on <a href="https://www.mapchart.net/" target="_blank" rel="noopener">MapChart</a> (CC BY-SA 4.0). Geography: Natural Earth. Imagery: NASA.</p>
+  </div>
+</section>
+<input type="file" id="loadFile" accept=".json" hidden>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
