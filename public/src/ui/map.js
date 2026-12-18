@@ -85,6 +85,12 @@ export class MapView {
         if (p.claims.includes(me)) return [212, 190, 92];
         return [150, 140, 122];
       }
+      case 'states': {
+        if (p.sa == null || p.sa < 0) return null;
+        const h = (p.sa * 137) % 360, own = S.nations[p.own];
+        const stated = own?.states?.includes(p.sa);
+        return parseColor(`hsl(${h},${p.own ? 42 : 12}%,${!p.own ? 40 : stated ? 56 : 30}%)`);
+      }
       case 'subjects': {
         if (!p.own) return null; const o = S.nations[p.own];
         if (o?.subjectOf) { const c = this.nationColor(o.subjectOf); const k = o.subjectType === 'union' ? 0.55 : 0.35; return [c[0] + (255 - c[0]) * k, c[1] + (255 - c[1]) * k, c[2] + (255 - c[2]) * k]; }
@@ -100,7 +106,7 @@ export class MapView {
     const occ = p.k === 'l' && p.own && p.ctrl && p.ctrl !== p.own && this.mode === 'political';
     const occC = occ ? (p.ctrl.startsWith('REB') ? [40, 36, 34] : this.nationColor(p.ctrl)) : null;
     const colony = p.colony && this.mode === 'political';
-    const ov = p.k === 'l' && p.own && this.mode === 'political' ? S.nations[p.own]?.subjectOf : null, ovC = ov ? this.nationColor(ov) : null;
+    const ovn = p.k === 'l' && p.own && this.mode === 'political' ? S.nations[p.own] : null, ov = ovn ? (ovn.subjectOf || ovn.daimyo) : null, ovC = ov ? this.nationColor(ov) : null;
     const lit = this.sel === id ? 0.32 : this.hover === id ? 0.14 : 0;
     const myKey = this.ownerKey(id);
     const pack = (r, g, b) => (255 << 24) | ((b < 0 ? 0 : b > 255 ? 255 : b) << 16) | ((g < 0 ? 0 : g > 255 ? 255 : g) << 8) | (r < 0 ? 0 : r > 255 ? 255 : r);
@@ -121,8 +127,8 @@ export class MapView {
         if (this.mode === 'political' || this.mode === 'diplomatic') { const L = (r + g + b) / 3; r = L * 0.55 + r * 0.45 + 8; g = L * 0.55 + g * 0.45 + 4; b = L * 0.55 + b * 0.45 - 6; } // uncolonised: faded terrain
       } else {
         let c = base;
-        if (occ && ((x + y) >> 2) % 2 === 0) c = occC;
-        else if (ovC && (x + y) % 10 < 2) c = ovC; // subjects: thin stripes of the overlord's colour
+        if (occ && ((x + y) >> 2) % 2 === 0) c = occC; // occupied: diagonal bands of the occupier
+        else if (ovC && y % 8 < 2) c = ovC; // subjects (vassals, unions, daimyos): horizontal lines of the overlord's colour
         const f = Math.pow(s, 0.85);
         r = c[0] * f * 0.88 + T[i * 3] * 0.12; g = c[1] * f * 0.88 + T[i * 3 + 1] * 0.12; b = c[2] * f * 0.88 + T[i * 3 + 2] * 0.12;
         if (colony && ((x - y) >> 1) % 3 === 0) { r *= 0.72; g *= 0.72; b *= 0.72; }
@@ -299,6 +305,14 @@ export class MapView {
     const proj = (x, y) => { let sx = (x - v.x) * v.z; if (sx < -300) sx += W * v.z; if (sx > canvas.width + 300) sx -= W * v.z; return [sx, (y - v.y) * v.z]; };
     // sieges
     for (const p of S.provinces) if (p && p.siege) { const [x, y] = proj(p.c[0], p.c[1]); ctx.fillStyle = 'rgba(30,20,18,0.85)'; ctx.fillRect(x - 15 * d, y + 12 * d, 30 * d, 5 * d); ctx.fillStyle = '#c9a24b'; ctx.fillRect(x - 14 * d, y + 13 * d, Math.min(28, 28 * p.siege.progress / 6) * d, 3 * d); }
+    // forts (towers) when zoomed in
+    if (v.z >= 1.6) {
+      for (const p of S.provinces) { if (!p || p.k !== 'l') continue; const lv = (p.fort || 0) + (p.bld?.fort ? 1 : 0); if (!lv) continue;
+        const [x, y] = proj(p.c[0] + 6, p.c[1] - 7); if (x < -20 || y < -20 || x > canvas.width + 20 || y > canvas.height + 20) continue;
+        const s = d * Math.min(1.4, 0.6 + v.z * 0.15); ctx.fillStyle = p.siege ? '#c0473a' : 'rgba(40,30,26,0.92)'; ctx.strokeStyle = '#d9c79c'; ctx.lineWidth = s * 0.8;
+        ctx.beginPath(); ctx.moveTo(x - 5 * s, y + 5 * s); ctx.lineTo(x - 5 * s, y - 4 * s); ctx.lineTo(x - 3 * s, y - 4 * s); ctx.lineTo(x - 3 * s, y - 2 * s); ctx.lineTo(x - 1 * s, y - 2 * s); ctx.lineTo(x - 1 * s, y - 4 * s); ctx.lineTo(x + 1 * s, y - 4 * s); ctx.lineTo(x + 1 * s, y - 2 * s); ctx.lineTo(x + 3 * s, y - 2 * s); ctx.lineTo(x + 3 * s, y - 4 * s); ctx.lineTo(x + 5 * s, y - 4 * s); ctx.lineTo(x + 5 * s, y + 5 * s); ctx.closePath(); ctx.fill(); ctx.stroke();
+        if (lv > 1) { ctx.fillStyle = '#d9c79c'; ctx.font = `600 ${8 * s}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(lv, x, y + 3 * s); } }
+    }
     // armies
     this.armyMarks = [];
     const byLoc = {}; for (const a of Object.values(S.armies)) (byLoc[a.loc] ||= []).push(a);
