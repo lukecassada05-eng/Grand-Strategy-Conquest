@@ -13,6 +13,7 @@ import jpeg from 'jpeg-js';
 import { DENSITY, DENSITY_DEFAULT, WASTE, TERRAIN, GOODS, PRICES, RELIGION, NAME_FIX } from './data/geo.mjs';
 import { NATIONS } from './data/nations1444.mjs';
 import { REALMS } from './data/realms1444.mjs';
+import { STATE_CENTERS } from './data/states.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dir, '..');
@@ -589,30 +590,42 @@ for (const p of P) { if (p.kind !== 'land' && p.kind !== 'sea') continue; let bi
   }
 }
 
-// ---------- 8d. states (EU4-style areas: 3-6 neighbouring provinces) ----------
+// ---------- 8d. states: historical regions (tools/data/states.mjs), like EU4's areas ----------
 const stateOf = new Int32Array(N).fill(-1), stateNames = [];
 {
   const land = P.filter(p => p.kind === 'land' && p.px);
-  const target = p => (p.areaKm2 > 60000 ? 3 : p.areaKm2 > 25000 ? 4 : 5);
-  // seeds in a fixed order (north-west to south-east) so builds are stable
-  const order = land.slice().sort((a, b) => (Math.round(b.lat / 4) - Math.round(a.lat / 4)) || (a.lon - b.lon));
+  const dkm = (a, lon, lat) => { const c = Math.cos((a.lat + lat) / 2 * Math.PI / 180); return Math.hypot((a.lon - lon) * c, a.lat - lat) * 111; };
+  // 1) nearest historical centre within reach
+  STATE_CENTERS.forEach(([name]) => stateNames.push(name));
+  for (const p of land) { let best = -1, bd = 420; STATE_CENTERS.forEach(([, lon, lat], k) => { const d = dkm(p, lon, lat); if (d < bd) { bd = d; best = k; } }); stateOf[p.id] = best; }
+  // 2) keep each state in one piece: stray pieces join the neighbouring state they touch most
+  for (let pass = 0; pass < 3; pass++) {
+    const byState = new Map(); for (const p of land) if (stateOf[p.id] >= 0) (byState.get(stateOf[p.id]) || byState.set(stateOf[p.id], []).get(stateOf[p.id])).push(p.id);
+    for (const [k, ids] of byState) {
+      const set = new Set(ids), seen = new Set(), comps = [];
+      for (const id of ids) { if (seen.has(id)) continue; const c = [id]; seen.add(id); for (let i = 0; i < c.length; i++) for (const j of P[c[i]].adj) if (set.has(j) && !seen.has(j) && !P[c[i]].straits?.includes(j)) { seen.add(j); c.push(j); } comps.push(c); }
+      if (comps.length < 2) continue;
+      comps.sort((x, y) => y.length - x.length);
+      for (const c of comps.slice(1)) { const cnt = new Map(); for (const id of c) for (const j of P[id].adj) { const o = stateOf[j]; if (P[j]?.kind === 'land' && o >= 0 && o !== k) cnt.set(o, (cnt.get(o) || 0) + 1); }
+        const to = [...cnt].sort((x, y) => y[1] - x[1])[0]?.[0]; for (const id of c) stateOf[id] = to ?? -1; }
+    }
+  }
+  // big historical regions keep their 8 provinces nearest the centre; the rest are grouped below
+  { const byState = new Map(); for (const p of land) if (stateOf[p.id] >= 0 && stateOf[p.id] < STATE_CENTERS.length) (byState.get(stateOf[p.id]) || byState.set(stateOf[p.id], []).get(stateOf[p.id])).push(p);
+    for (const [k, ps] of byState) if (ps.length > 9) { const [, lon, lat] = STATE_CENTERS[k]; ps.sort((a, b) => dkm(a, lon, lat) - dkm(b, lon, lat)); for (const p of ps.slice(8)) stateOf[p.id] = -1; } }
+  // 3) land far from every centre (Siberia, Africa, the Americas…): groups of 3-6 neighbours named after their largest province
+  const order = land.filter(p => stateOf[p.id] < 0).sort((a, b) => (Math.round(b.lat / 4) - Math.round(a.lat / 4)) || (a.lon - b.lon));
   for (const seed of order) {
     if (stateOf[seed.id] >= 0) continue;
     const k = stateNames.length, mem = [seed.id]; stateOf[seed.id] = k;
-    const want = target(seed);
-    while (mem.length < want) {
-      let best = null, bd = 1e9;
+    const want = seed.areaKm2 > 60000 ? 3 : seed.areaKm2 > 25000 ? 4 : 5;
+    while (mem.length < want) { let best = null, bd = 1e9;
       for (const m of mem) for (const j of P[m].adj) { const q = P[j]; if (!q || q.kind !== 'land' || stateOf[j] >= 0 || P[j].straits?.includes(m)) continue; const d = (q.lon - seed.lon) ** 2 + (q.lat - seed.lat) ** 2; if (d < bd) { bd = d; best = j; } }
-      if (best == null) break; stateOf[best] = k; mem.push(best);
-    }
-    // name after the most developed province
-    const top = mem.slice().sort((a, b) => (P[b].dev || [0]).reduce((x, y) => x + y, 0) - (P[a].dev || [0]).reduce((x, y) => x + y, 0))[0];
+      if (best == null) break; stateOf[best] = k; mem.push(best); }
+    const top = mem.slice().sort((x, y) => (P[y].dev || [0]).reduce((u, v) => u + v, 0) - (P[x].dev || [0]).reduce((u, v) => u + v, 0))[0];
     stateNames.push(P[top].name);
   }
-  // fold single-province states into a neighbour state when possible
-  const cnt = new Map(); for (const p of land) cnt.set(stateOf[p.id], (cnt.get(stateOf[p.id]) || 0) + 1);
-  for (const p of land) { if (cnt.get(stateOf[p.id]) !== 1) continue; const nb = [...p.adj].find(j => P[j]?.kind === 'land' && stateOf[j] >= 0 && stateOf[j] !== stateOf[p.id] && cnt.get(stateOf[j]) < 7); if (nb != null) { cnt.set(stateOf[p.id], 0); stateOf[p.id] = stateOf[nb]; cnt.set(stateOf[nb], cnt.get(stateOf[nb]) + 1); } }
-  console.log('states', new Set(land.map(p => stateOf[p.id])).size);
+  const used = new Set(land.map(p => stateOf[p.id])); console.log('states', used.size, '(historical', [...used].filter(k => k < STATE_CENTERS.length).length + ')');
 }
 
 // ---------- 9. write outputs ----------
