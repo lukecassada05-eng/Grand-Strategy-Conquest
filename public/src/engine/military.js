@@ -330,9 +330,9 @@ export function militaryMonth(S) {
   }
   // rebels
   for (const p of S.provinces) {
-    if (!isLand(p) || !p.own || p.unrest < 5 || p.colony) continue;
-    if (S.rng() < (p.unrest - 4) * 0.004) {
-      const tag = 'REB:' + p.own; const size = Math.max(2, Math.round(devOf(p) / 3));
+    if (!isLand(p) || !p.own || p.unrest < 6 || p.colony || (p.lastRevolt || -1e9) > S.day - 1825) continue;
+    if (S.rng() < (p.unrest - 5) * 0.0015) {
+      p.lastRevolt = S.day; const tag = 'REB:' + p.own; const size = Math.max(2, Math.round(devOf(p) / 4));
       const kind = rebelKind(S, p);
       newArmy(S, tag, p.id, Array.from({ length: size }, () => ({ type: 'inf', str: 1000, morale: 2.5 }))).rebel = kind;
       const what = kind.type === 'separatist' ? `Separatists who want to restore ${S.nations[kind.tag]?.name}` : kind.type === 'pretender' ? 'Supporters of a pretender to the throne' : 'Peasant rebels';

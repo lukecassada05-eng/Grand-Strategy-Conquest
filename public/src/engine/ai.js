@@ -193,14 +193,15 @@ function peace(S, n) {
     const ws = warScore(S, w) * (side === 'att' ? 1 : -1);
     const enemyLeader = side === 'att' ? w.def[0] : w.att[0];
     const years = (S.day - w.start) / 365;
-    if (ws >= 15 || (ws >= 8 && years > 2)) {
+    // wars run until one side is clearly beaten: no quick deals in the first year unless crushing
+    if ((ws >= 25 && years >= 1) || ws >= 60 || (ws >= 15 && years > 4)) {
       let demand = buildDemand(S, w, side, Math.min(100, ws));
       // a war for a throne ends in a personal union when it goes well
       if (w.cb === 'union_claim' && ws >= 60) { const T = S.nations[enemyLeader]; if (T?.gov === 'monarchy' && !T.subjectOf) demand = { provinces: [], items: [{ type: 'union', tag: enemyLeader, cost: 60 }], cost: 60 }; }
       if (!demand.provinces.length && ws < 50) continue;
       if (enemyLeader === S.player) { if ((w.lastOffer || 0) + 180 < S.day) { w.lastOffer = S.day; S.popups.push({ type: 'peace', war: w.id, side, demand, title: 'Peace Offer', text: `${n.name} demands peace: ${demand.provinces.length ? demand.provinces.map(d => S.provinces[d.id].name).join(', ') : 'nothing but a white peace'} (cost ${demand.cost}% warscore).` }); } continue; }
       if (acceptsPeace(S, w, side === 'att' ? 'def' : 'att', demand.cost) || ws >= 95) makePeace(S, w, side, demand);
-    } else if (years > 4 && Math.abs(ws) < 10 && enemyLeader !== S.player && S.rng() < 0.2) {
+    } else if (years > 7 && Math.abs(ws) < 10 && enemyLeader !== S.player && S.rng() < 0.08) {
       makePeace(S, w, side, null);
     } else if (ws <= -40 && enemyLeader === S.player && (w.lastOffer || 0) + 180 < S.day) {
       w.lastOffer = S.day; const winSide = side === 'att' ? 'def' : 'att';

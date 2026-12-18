@@ -3,7 +3,7 @@
 import { CONFIG } from '../data/config.js';
 import { km } from './util.js';
 import { news } from './realms.js';
-import { devOf, isLand, provsOf, log, setOwner, setCtrl, atWar, atWarWith, opinion, potentialStrength, alive, mod, distTags, subjectsOf, checkDeath, invalidate } from './core.js';
+import { devOf, isLand, provsOf, log, setOwner, setCtrl, atWar, atWarWith, opinion, potentialStrength, alive, mod, distTags, subjectsOf, checkDeath, invalidate , armyAgg } from './core.js';
 
 const D = CONFIG.diplomacy;
 const yrs = y => Math.round(y * 365);
@@ -85,19 +85,28 @@ export function warScore(S, w) {
   return Math.max(-100, Math.min(100, occ * 1.1 + w.score.A - w.score.D + w.tick));
 }
 
+// does `tag` border p, or own a coast on a sea zone that p also touches?
+export function canReach(S, p, tag, cache = new Map()) {
+  if (p.adj.some(j => S.provinces[j]?.own === tag)) return true;
+  if (!p.coast) return false;
+  let z = cache.get(tag);
+  if (!z) { z = new Set(); for (const id of provsOf(S, tag)) { const q = S.provinces[id]; if (q.coast) for (const j of q.adj) if (S.provinces[j]?.k === 's') z.add(j); } cache.set(tag, z); }
+  return p.adj.some(j => z.has(j));
+}
 export function provinceCost(S, p, loserSideDev) { return Math.max(1, Math.round(Math.max(devOf(p) / Math.max(loserSideDev, 1) * 100 * 0.8, devOf(p) * 0.55) + 1)); }
 
 // Build the AI's peace demand for `winnerSide` ('att'|'def'). Returns {provinces:[{id, to}], cost}
 export function buildDemand(S, w, winnerSide, budget) {
   const win = new Set(winnerSide === 'att' ? w.att : w.def), lose = winnerSide === 'att' ? w.def : w.att;
   const loserDev = lose.reduce((s, t) => s + (S.nations[t]?.dev || 0), 0);
-  const cands = [];
+  const cands = [], seas = new Map();
   const leader = winnerSide === 'att' ? w.att[0] : w.def[0];
   for (const t of lose) for (const id of provsOf(S, t)) {
     const p = S.provinces[id];
     const occ = win.has(p.ctrl);
-    // unoccupied land can be demanded too (claims/cores, or bordering the winner) at 1.5x cost
-    const to = occ ? p.ctrl : [leader, ...win].find(x => p.claims.includes(x) || p.cores.includes(x) || p.adj.some(j => S.provinces[j].own === x));
+    // a province can only go to a realm that borders it, or reaches it over the same sea zone
+    const ok = x => canReach(S, p, x, seas);
+    const to = occ && ok(p.ctrl) ? p.ctrl : [leader, ...win].find(x => ok(x) && (occ || p.claims.includes(x) || p.cores.includes(x) || p.adj.some(j => S.provinces[j].own === x)));
     if (!to) continue;
     const want = (p.claims.includes(to) ? 3 : 0) + (p.cores.includes(to) ? 4 : 0) + (p.adj.some(j => S.provinces[j].own === to) ? 2 : 0) + devOf(p) / 10 + (occ ? 1 : 0);
     cands.push({ id, to, want, cost: Math.max(1, Math.round(provinceCost(S, p, loserDev) * (occ ? 1 : 1.5) * (1 + mod(S.nations[leader] || { mods: [] }, 'warscoreCost')))) });
@@ -113,7 +122,11 @@ export function acceptsPeace(S, w, loserSide, cost) {
   const ws = warScore(S, w) * (loserSide === 'def' ? 1 : -1); // from winner's perspective
   const L = S.nations[loserSide === 'att' ? w.att[0] : w.def[0]];
   const years = (S.day - w.start) / 365;
-  const willing = ws + (L?.warExhaustion || 0) * 2 + years * 2;
+  const willing = ws + (L?.warExhaustion || 0) * 1.5 + Math.max(0, years - 2) * 2;
+  // a loser whose army still outnumbers the winner's will not give up land until it is truly beaten
+  const W = S.nations[loserSide === 'att' ? w.def[0] : w.att[0]];
+  if (L && W && ws < 60) { const a = armyAgg(S).get(L.tag), b = armyAgg(S).get(W.tag); const men = e => e ? e.inf + e.cav + e.art : 0;
+    if (men(a) > men(b) * 1.2 && L.manpower > L.maxManpower * 0.25) return false; }
   return willing >= cost;
 }
 

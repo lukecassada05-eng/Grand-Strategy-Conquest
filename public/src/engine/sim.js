@@ -27,6 +27,8 @@ export function initGame(S) {
   const isle = new Set([...(S.areas.england || []), ...(S.areas.england_north || []), ...(S.areas.scotland || []), ...(S.areas.ireland || [])]);
   for (const p of S.provinces) if (p && p.own === 'ENG' && !isle.has(p.id) && p.ll[0] > -5 && p.ll[1] < 51.3 && p.ll[0] < 9 && !p.cores.includes('FRA')) p.cores.push('FRA');
   for (const n of Object.values(S.nations)) { const c = S.provinces[n.capital]; if (c && n.alive && provsOf(S, n.tag).reduce((s, id) => s + devOf(S.provinces[id]), 0) >= 40) c.bld.fort = true; } // larger realms start with a castle (level 2) in the capital
+  // the Burgundian Low Countries in 1444: Holland, Brabant and Flanders share the Duke of Burgundy
+  for (const t of ['HLL', 'BAB', 'FLA']) { const x = S.nations[t]; if (x?.alive && S.nations.BUR?.alive) { x.subjectOf = 'BUR'; x.subjectType = 'union'; x.subjectSince = 0; x.allies = []; } }
   STATES.initStates(S);
   RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S);
   NV.initNavies(S); RL.shogunInit(S);
