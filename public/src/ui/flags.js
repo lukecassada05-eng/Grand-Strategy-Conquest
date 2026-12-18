@@ -159,6 +159,6 @@ export function flagSVG(n, size = 24) {
   if (!n) return '';
   const spec = FORMED[n.name] || FLAGS[n.tag] || generated(n);
   const key = n.tag + n.name + size;
-  if (!cache.has(key)) cache.set(key, `<svg class="flag" viewBox="0 0 ${W} ${H}" width="${size}" height="${Math.round(size * H / W)}" aria-hidden="true"><defs><clipPath id="fc"><rect width="${W}" height="${H}" rx="1.5"/></clipPath></defs><g clip-path="url(#fc)">${spec.map(layer).join('')}</g><rect width="${W}" height="${H}" rx="1.5" fill="none" stroke="rgba(0,0,0,.45)" stroke-width=".8"/></svg>`);
+  if (!cache.has(key)) cache.set(key, `<svg class="flag" viewBox="0 0 ${W} ${H}" width="${size}" height="${Math.round(size * H / W)}" aria-hidden="true">${spec.map(layer).join('')}<rect width="${W}" height="${H}" rx="1.5" fill="none" stroke="rgba(0,0,0,.45)" stroke-width=".8"/></svg>`);
   return cache.get(key);
 }

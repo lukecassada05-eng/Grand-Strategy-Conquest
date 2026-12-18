@@ -85,6 +85,12 @@ export class MapView {
         if (p.claims.includes(me)) return [212, 190, 92];
         return [150, 140, 122];
       }
+      case 'subjects': {
+        if (!p.own) return null; const o = S.nations[p.own];
+        if (o?.subjectOf) { const c = this.nationColor(o.subjectOf); const k = o.subjectType === 'union' ? 0.55 : 0.35; return [c[0] + (255 - c[0]) * k, c[1] + (255 - c[1]) * k, c[2] + (255 - c[2]) * k]; }
+        if (Object.values(S.nations).some(x => x.alive && x.subjectOf === p.own)) return this.nationColor(p.own);
+        return [118, 110, 98];
+      }
       default: return p.own ? this.nationColor(p.own) : null;
     }
   }
@@ -94,6 +100,7 @@ export class MapView {
     const occ = p.k === 'l' && p.own && p.ctrl && p.ctrl !== p.own && this.mode === 'political';
     const occC = occ ? (p.ctrl.startsWith('REB') ? [40, 36, 34] : this.nationColor(p.ctrl)) : null;
     const colony = p.colony && this.mode === 'political';
+    const ov = p.k === 'l' && p.own && this.mode === 'political' ? S.nations[p.own]?.subjectOf : null, ovC = ov ? this.nationColor(ov) : null;
     const lit = this.sel === id ? 0.32 : this.hover === id ? 0.14 : 0;
     const myKey = this.ownerKey(id);
     const pack = (r, g, b) => (255 << 24) | ((b < 0 ? 0 : b > 255 ? 255 : b) << 16) | ((g < 0 ? 0 : g > 255 ? 255 : g) << 8) | (r < 0 ? 0 : r > 255 ? 255 : r);
@@ -115,6 +122,7 @@ export class MapView {
       } else {
         let c = base;
         if (occ && ((x + y) >> 2) % 2 === 0) c = occC;
+        else if (ovC && (x + y) % 10 < 2) c = ovC; // subjects: thin stripes of the overlord's colour
         const f = Math.pow(s, 0.85);
         r = c[0] * f * 0.88 + T[i * 3] * 0.12; g = c[1] * f * 0.88 + T[i * 3 + 1] * 0.12; b = c[2] * f * 0.88 + T[i * 3 + 2] * 0.12;
         if (colony && ((x - y) >> 1) % 3 === 0) { r *= 0.72; g *= 0.72; b *= 0.72; }
@@ -198,24 +206,40 @@ export class MapView {
   toMap(sx, sy) { const v = this.view; return [(sx * this.dpr) / v.z + v.x, (sy * this.dpr) / v.z + v.y]; }
   provinceAt(sx, sy) { let [x, y] = this.toMap(sx, sy); x = ((Math.floor(x) % this.W) + this.W) % this.W; y = Math.floor(y); if (y < 0 || y >= this.H) return 0; return this.label[y * this.W + x]; }
   zoomAt(sx, sy, f) { this.lastMove = performance.now(); const v = this.view; const [mx, my] = this.toMap(sx, sy); v.z = Math.max(0.25, Math.min(12, v.z * f)); v.x = mx - (sx * this.dpr) / v.z; v.y = my - (sy * this.dpr) / v.z; this.clamp(); }
+  // smooth zoom: the wheel sets a target and each frame eases towards it around the cursor
+  zoomTo(sx, sy, f) { this.zT = Math.max(0.3, Math.min(12, (this.zT || this.view.z) * f)); this.zAnchor = [sx, sy]; }
+  step(dt) {
+    if (this.zT && Math.abs(this.zT - this.view.z) > 0.002) { const k = 1 - Math.pow(0.0005, dt); const nz = this.view.z + (this.zT - this.view.z) * k; this.zoomAt(this.zAnchor[0], this.zAnchor[1], nz / this.view.z); this.zooming = true; }
+    else if (this.zooming) { this.zooming = false; this.zT = null; }
+    if (this.vel && (Math.abs(this.vel[0]) > 0.05 || Math.abs(this.vel[1]) > 0.05)) { this.pan(this.vel[0] * dt * 60, this.vel[1] * dt * 60); const f = Math.pow(0.04, dt); this.vel[0] *= f; this.vel[1] *= f; }
+  }
   pan(dx, dy) { this.lastMove = performance.now(); this.view.x -= dx * this.dpr / this.view.z; this.view.y -= dy * this.dpr / this.view.z; this.clamp(); }
-  clamp() { const v = this.view, h = this.canvas.height / v.z; v.x = ((v.x % this.W) + this.W) % this.W; v.y = Math.max(-h * 0.25, Math.min(this.H - h * 0.75, v.y)); }
+  clamp() { const v = this.view, h = this.canvas.height / v.z; v.x = ((v.x % this.W) + this.W) % this.W; v.y = h >= this.H ? (this.H - h) / 2 : Math.max(-h * 0.06, Math.min(this.H - h * 0.94, v.y)); }
   centerOn(id) { const p = this.S.provinces[id]; const v = this.view; v.z = Math.max(v.z, 2.5); v.x = p.c[0] - this.canvas.width / v.z / 2; v.y = p.c[1] - this.canvas.height / v.z / 2; this.clamp(); }
+  fleetAt(sx, sy) { for (const m of this.fleetMarks || []) if (Math.abs(sx * this.dpr - m.x) < m.w / 2 + 4 && Math.abs(sy * this.dpr - m.y) < m.h / 2 + 4) return m.id; return null; }
   armyAt(sx, sy) { for (const m of this.armyMarks || []) if (Math.abs(sx * this.dpr - m.x) < m.w / 2 + 4 && Math.abs(sy * this.dpr - m.y) < m.h / 2 + 4) return m.id; return null; }
 
   draw() {
     const { canvas, view: v } = this;
-    this.fast = performance.now() - (this.lastMove || 0) < 160; // cheaper frames while the map is moving
-    const key = `${v.x.toFixed(2)},${v.y.toFixed(2)},${v.z},${canvas.width},${canvas.height},${this.version},${this.mode},${this.fast}`;
-    if (key !== this.layerKey) {
-      if (this.layer.width !== canvas.width || this.layer.height !== canvas.height) { this.layer.width = canvas.width; this.layer.height = canvas.height; }
-      this.drawStatic(this.layer.getContext('2d')); this.layerKey = key;
+    // The static layer is drawn with a margin around the screen, so panning just slides it (smooth, full detail);
+    // it is redrawn when the view leaves the margin, zooms, or the map changes. Detail drops only mid-zoom.
+    this.fast = !!this.zooming;
+    const cw = canvas.width, ch = canvas.height, mw = Math.round(cw * 0.45), mh = Math.round(ch * 0.45);
+    const key = `${v.z},${cw},${ch},${this.version},${this.mode},${this.fast}`;
+    const L = this.lay || { x: 0, y: 0 }; let ddx = v.x - L.x; if (ddx > this.W / 2) ddx -= this.W; if (ddx < -this.W / 2) ddx += this.W;
+    const dx = ddx * v.z, dy = (v.y - L.y) * v.z;
+    if (key !== this.layerKey || Math.abs(dx) > mw * 0.95 || Math.abs(dy) > mh * 0.95) {
+      if (this.layer.width !== cw + 2 * mw || this.layer.height !== ch + 2 * mh) { this.layer.width = cw + 2 * mw; this.layer.height = ch + 2 * mh; }
+      this._sv = { x: v.x - mw / v.z, y: v.y - mh / v.z, z: v.z }; this._sc = { width: cw + 2 * mw, height: ch + 2 * mh };
+      this.drawStatic(this.layer.getContext('2d')); this._sv = this._sc = null;
+      this.layerKey = key; this.lay = { x: v.x, y: v.y };
+      return this.draw();
     }
-    const ctx = this.ctx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(this.layer, 0, 0);
+    const ctx = this.ctx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#1d3a4c'; ctx.fillRect(0, 0, cw, ch); ctx.drawImage(this.layer, -mw - dx, -mh - dy);
     this.drawDynamic(ctx);
   }
   drawStatic(ctx) {
-    const { canvas, view: v, W } = this, S = this.S, d = this.dpr;
+    const canvas = this._sc || this.canvas, v = this._sv || this.view, W = this.W, S = this.S, d = this.dpr;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = `rgb(${DEEP.join(',')})`; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = v.z < 1 ? 'high' : 'low';
@@ -300,6 +324,27 @@ export class MapView {
         }
         if (a.battle) { ctx.font = `${16 * d}px serif`; ctx.fillText('⚔', x, y - 18 * d); }
         this.armyMarks.push({ id: a.id, x, y, w, h });
+      });
+    }
+    // fleets
+    this.fleetMarks = [];
+    const fl = {}; for (const f of Object.values(S.fleets || {})) (fl[f.loc] ||= []).push(f);
+    for (const [loc, list] of Object.entries(fl)) {
+      const p = S.provinces[loc]; const [x0, y0] = proj(p.c[0], p.c[1]);
+      if (x0 < -40 || y0 < -40 || x0 > canvas.width + 40 || y0 > canvas.height + 40) continue;
+      list.forEach((f, k) => {
+        const mine = f.owner === S.player; if (v.z < 1.2 && !mine && !f.battle) return;
+        const x = x0 + k * 7 * d, y = y0 + 14 * d + k * 7 * d, col = this.nationColor(f.owner), txt = String(f.ships.length);
+        ctx.font = `600 ${11 * d}px "Alegreya Sans", sans-serif`; const w = ctx.measureText(txt).width + 26 * d, h = 17 * d;
+        ctx.fillStyle = `rgb(${col.join(',')})`; ctx.strokeStyle = this.fleetSel === f.id ? '#f6e7b0' : f.battle ? '#c0473a' : 'rgba(20,30,40,0.9)'; ctx.lineWidth = (this.fleetSel === f.id ? 2.5 : 1.4) * d;
+        ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 8 * d); ctx.fill(); ctx.stroke();
+        // little hull and sail
+        const lx = x - w / 2 + 5 * d; ctx.fillStyle = 'rgba(20,16,14,0.85)';
+        ctx.beginPath(); ctx.moveTo(lx, y + 2 * d); ctx.lineTo(lx + 12 * d, y + 2 * d); ctx.lineTo(lx + 10 * d, y + 5 * d); ctx.lineTo(lx + 2 * d, y + 5 * d); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(lx + 6 * d, y - 6 * d); ctx.lineTo(lx + 6 * d, y + 1 * d); ctx.lineTo(lx + 11 * d, y + 1 * d); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = (col[0] * 0.3 + col[1] * 0.59 + col[2] * 0.11) > 150 ? '#1f1715' : '#f5ecd6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x + 8 * d, y + d);
+        if (mine && f.path.length && this.fleetSel === f.id) { ctx.strokeStyle = 'rgba(200,230,255,0.9)'; ctx.setLineDash([5 * d, 4 * d]); ctx.lineWidth = 2 * d; ctx.beginPath(); ctx.moveTo(x, y); for (const id of f.path) { const q = S.provinces[id]; const [px, py] = proj(q.c[0], q.c[1]); ctx.lineTo(px, py); } ctx.stroke(); ctx.setLineDash([]); }
+        this.fleetMarks.push({ id: f.id, x, y, w, h });
       });
     }
   }
