@@ -87,7 +87,7 @@ export const NATIONS = [
   ['LVO', 'Livonian Order', 24.1, 56.95, 300, [], { rn: "Heidenreich Vincke", color: '#8c8c8c', gov: 'theocracy', ruler: [2, 2, 2] }],
   // ---- Eastern Europe
   ['POL', 'Poland', 19.94, 50.06, 340, [], { rn: "Władysław III", color: '#d34a5a', ruler: [2, 3, 4] }],
-  ['LIT', 'Lithuania', 25.28, 54.69, 650, [], { rn: "Casimir IV", color: '#d1b35a', union: 'POL', ruler: [3, 4, 3] }],
+  ['LIT', 'Lithuania', 25.28, 54.69, 650, [], { rn: "Casimir IV", color: '#d1b35a', ruler: [3, 4, 3] }], // joins Poland by the 1447 coronation event
   ['HUN', 'Hungary', 19.04, 47.5, 380, [[15.98, 45.81, 160]], { rn: "Ladislaus V", color: '#5f9a46', ruler: [1, 1, 1] }],
   ['MOS', 'Muscovy', 37.62, 55.75, 520, [], { rn: "Vasily II", color: '#3a7a3a', rel: 'orthodox', ruler: [1, 2, 2] }],
   ['NOV', 'Novgorod', 31.27, 58.52, 1100, [], { rn: "Veche of Novgorod", color: '#b86b2e', rel: 'orthodox', gov: 'republic', ruler: [2, 3, 1] }],
