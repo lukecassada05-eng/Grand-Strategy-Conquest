@@ -22,14 +22,38 @@ const TMP = path.join(ROOT, '.build'); fs.mkdirSync(TMP, { recursive: true }); f
 export const LAND_PROVINCES = 3300;
 const WASTE_PROVINCES = 70;
 const SEA_ZONES = 340;
-const W = 4096, LAT_TOP = 78, LAT_BOT = -56;
-const H = Math.round(W * (LAT_TOP - LAT_BOT) / 360);
+// Reference geometry (tools/reference/geometry.py): the game map uses the reference map's own shapes,
+// with lon/lat per pixel for imagery, rivers and gameplay distances. Otherwise: plain equirectangular.
+const GEO = (() => {
+  const f = path.join(TMP, 'refgeo.bin'), m = path.join(TMP, 'refgeo.json');
+  if (!fs.existsSync(f) || !fs.existsSync(m) || process.env.NO_REF === '1') return null;
+  const meta = JSON.parse(fs.readFileSync(m)), buf = fs.readFileSync(f), N = meta.W * meta.H, IN = meta.IW * meta.IH;
+  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength); let o = 0;
+  const take = (T, n) => { const a = new T(ab, o, n); o += n * T.BYTES_PER_ELEMENT; return a; };
+  return { ...meta, lon: take(Float32Array, N), lat: take(Float32Array, N), cls: take(Uint8Array, N), ref: take(Int32Array, N), ix: take(Float32Array, IN), iy: take(Float32Array, IN) };
+})();
+const W = GEO ? GEO.W : 4096, LAT_TOP = 78, LAT_BOT = -56;
+const H = GEO ? GEO.H : Math.round(W * (LAT_TOP - LAT_BOT) / 360);
 const KM_PER_PX = 40075 / W;
 
 const toX = lon => (lon + 180) / 360 * W;
 const toY = lat => (LAT_TOP - lat) / (LAT_TOP - LAT_BOT) * H;
 const toLon = x => x / W * 360 - 180;
 const toLat = y => LAT_TOP - y / H * (LAT_TOP - LAT_BOT);
+// per-pixel lon/lat and lon/lat -> pixel, in either geometry
+const pLon = (x, y) => GEO ? GEO.lon[Math.min(H - 1, y | 0) * W + (x | 0)] : toLon(x + 0.5);
+const pLat = (x, y) => GEO ? GEO.lat[Math.min(H - 1, y | 0) * W + (x | 0)] : toLat(y + 0.5);
+const toXY = (lon, lat) => { if (!GEO) return [toX(lon), toY(lat)];
+  const i = Math.min(GEO.IW - 1, Math.max(0, Math.floor((lon + 180) * 10))), j = Math.min(GEO.IH - 1, Math.max(0, Math.floor((90 - lat) * 10)));
+  return [GEO.ix[j * GEO.IW + i], GEO.iy[j * GEO.IW + i]]; };
+// real-world area of a pixel, in units of KM_PER_PX²
+const areaF = new Float32Array(W * H);
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x;
+  if (!GEO) { areaF[i] = Math.cos(toLat(y + 0.5) * Math.PI / 180); continue; }
+  const lat = GEO.lat[i], c = Math.cos(lat * Math.PI / 180), xr = x + 1 < W ? i + 1 : i - 1, yd = y + 1 < H ? i + W : i - W;
+  let dlx = Math.abs(GEO.lon[xr] - GEO.lon[i]); if (dlx > 180) dlx = 360 - dlx;
+  const kx = Math.hypot(dlx * c, GEO.lat[xr] - lat) * 111, ky = Math.hypot((((GEO.lon[yd] - GEO.lon[i] + 540) % 360) - 180) * c, GEO.lat[yd] - lat) * 111;
+  areaF[i] = Math.min(4, Math.max(0.02, (kx * ky) / (KM_PER_PX * KM_PER_PX))); }
 const inBox = (lon, lat, b) => lon >= b[0] && lon <= b[1] && lat >= b[2] && lat <= b[3];
 
 // seeded RNG so builds are reproducible
@@ -69,14 +93,14 @@ for (const poly of polys) {
   }
 }
 }
-fillPolygons(land.features[0].geometry.coordinates, i => { cls[i] = 1; });
+if (GEO) cls.set(GEO.cls); else fillPolygons(land.features[0].geometry.coordinates, i => { cls[i] = 1; });
 
 // ---------- 1b. lakes, relief, satellite colour, rivers ----------
 const RAW = path.join(__dir, 'data', 'raw');
 const lakesGeo = JSON.parse(fs.readFileSync(path.join(RAW, 'ne_50m_lakes.geojson'))).features;
 const lakePolys = f => f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
 const bigLake = new Uint8Array(W * H);
-for (const f of lakesGeo) {
+if (!GEO) for (const f of lakesGeo) {
   const big = (f.properties.scalerank ?? 9) <= 1;
   fillPolygons(lakePolys(f), i => { if (cls[i] === 1 && big) { cls[i] = 0; bigLake[i] = 1; } });
 }
@@ -97,7 +121,7 @@ const sample = (img, lon, lat, out) => { // bilinear
 };
 const sat = new Uint8Array(W * H * 3), shadeF = new Float32Array(W * H), steep = new Float32Array(W * H);
 { const a = [0, 0, 0], L = [-0.55, 0.6, 0.58]; const Ln = Math.hypot(...L); L.forEach((v, k) => L[k] = v / Ln);
-  for (let y = 0; y < H; y++) { const lat = toLat(y + 0.5); for (let x = 0; x < W; x++) { const i = y * W + x, lon = toLon(x + 0.5);
+  for (let y = 0; y < H; y++) { for (let x = 0; x < W; x++) { const i = y * W + x, lon = pLon(x, y), lat = pLat(x, y);
     sample(satImg, lon, lat, a); sat[i * 3] = a[0]; sat[i * 3 + 1] = a[1]; sat[i * 3 + 2] = a[2];
     sample(nrmImg, lon, lat, a); let nx = a[0] / 127.5 - 1, ny = a[1] / 127.5 - 1, nz = a[2] / 127.5 - 1; const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
     shadeF[i] = (nx * L[0] + ny * L[1] + nz * L[2]) / L[2]; steep[i] = 1 - nz; } } }
@@ -111,7 +135,7 @@ const dp = (pts, tol) => { if (pts.length < 3) return pts; let md = 0, mi = 0; c
 for (const f of riverGeo) {
   const lines = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates;
   for (const ln of lines) {
-    const pts = ln.map(([lo, la]) => [toX(lo), toY(la)]).filter(p => p[1] >= 0 && p[1] < H);
+    const pts = ln.map(([lo, la]) => toXY(lo, la)).filter(p => p[1] >= 0 && p[1] < H);
     for (let k = 0; k + 1 < pts.length; k++) { // raster
       const [x0, y0] = pts[k], [x1, y1] = pts[k + 1]; if (Math.abs(x1 - x0) > W / 2) continue;
       const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2) + 1;
@@ -121,10 +145,10 @@ for (const f of riverGeo) {
   }
 }
 const lakeLines = [];
-for (const f of lakesGeo) for (const poly of lakePolys(f)) { const ring = poly[0].map(([lo, la]) => [toX(lo), toY(la)]); const simp = dp(ring, 0.6); if (simp.length >= 3) lakeLines.push(simp.flatMap(p => [Math.round(p[0] * 2) / 2, Math.round(p[1] * 2) / 2])); }
+for (const f of lakesGeo) for (const poly of lakePolys(f)) { const ring = poly[0].map(([lo, la]) => toXY(lo, la)); const simp = dp(ring, 0.6); if (simp.length >= 3) lakeLines.push(simp.flatMap(p => [Math.round(p[0] * 2) / 2, Math.round(p[1] * 2) / 2])); }
 console.log('rivers', riverLines.length, 'lakes', lakeLines.length);
 // wasteland
-for (let y = 0; y < H; y++) { const lat = toLat(y + 0.5); for (let x = 0; x < W; x++) { const i = y * W + x; if (cls[i] !== 1) continue; const lon = toLon(x + 0.5); const n1 = Math.sin(lon * 0.9 + Math.sin(lat * 1.7) * 2) * 0.9 + Math.sin(lat * 1.3 + lon * 0.4) * 0.8, n2 = Math.cos(lat * 1.1 - Math.sin(lon * 0.8) * 2) * 0.9 + Math.sin(lon * 1.9) * 0.5; if (WASTE.some(b => inBox(lon + n1, lat + n2, b))) cls[i] = 2; } }
+if (!GEO) for (let y = 0; y < H; y++) { const lat = toLat(y + 0.5); for (let x = 0; x < W; x++) { const i = y * W + x; if (cls[i] !== 1) continue; const lon = toLon(x + 0.5); const n1 = Math.sin(lon * 0.9 + Math.sin(lat * 1.7) * 2) * 0.9 + Math.sin(lat * 1.3 + lon * 0.4) * 0.8, n2 = Math.cos(lat * 1.1 - Math.sin(lon * 0.8) * 2) * 0.9 + Math.sin(lon * 1.9) * 0.5; if (WASTE.some(b => inBox(lon + n1, lat + n2, b))) cls[i] = 2; } }
 
 // ---------- 2. density weights ----------
 const regionOf = (lon, lat) => { let r = -1; for (let k = 0; k < DENSITY.length; k++) if (inBox(lon, lat, DENSITY[k].box)) r = k; return r; };
@@ -132,10 +156,9 @@ const regIdx = new Int16Array(W * H).fill(-1);
 const regArea = new Float64Array(DENSITY.length + 1);
 let seaArea = 0;
 for (let y = 0; y < H; y++) {
-  const lat = toLat(y + 0.5), c = Math.cos(lat * Math.PI / 180);
   for (let x = 0; x < W; x++) {
-    const i = y * W + x;
-    if (cls[i] === 1) { const r = regionOf(toLon(x + 0.5), lat); regIdx[i] = r; regArea[r < 0 ? DENSITY.length : r] += c; }
+    const i = y * W + x, lat = pLat(x, y), c = areaF[i];
+    if (cls[i] === 1) { const r = regionOf(pLon(x, y), lat); regIdx[i] = r; regArea[r < 0 ? DENSITY.length : r] += c; }
     else if (cls[i] === 0) seaArea += c;
   }
 }
@@ -149,12 +172,11 @@ const dens = targets.map((t, k) => (t / tSum) / Math.max(regArea[k], 1e-9));
 const SEA_BOOST = [[-6, 42, 30, 46, 7], [-10, 30, 50, 66, 6], [26, 42, 40, 47.5, 5], [46, 55, 36, 47.5, 4], [32, 57, 12, 30, 3], [100, 145, 0, 42, 2.5], [-98, -58, 8, 31, 3], [-11, 10, 35, 62, 2]];
 const wt = new Float32Array(W * H);
 for (let y = 0; y < H; y++) {
-  const lat = toLat(y + 0.5), c = Math.cos(lat * Math.PI / 180);
   for (let x = 0; x < W; x++) {
-    const i = y * W + x;
+    const i = y * W + x, lat = pLat(x, y), c = areaF[i];
     if (cls[i] === 1) { const r = regIdx[i]; wt[i] = c * dens[r < 0 ? DENSITY.length : r] * 1e6; }
     else if (cls[i] === 2) wt[i] = c;
-    else { const lon = toLon(x + 0.5); let b = bigLake[i] ? 14 : 1; for (const s of SEA_BOOST) if (inBox(lon, lat, s)) b = Math.max(b, s[4]); wt[i] = c * b; }
+    else { const lon = pLon(x, y); let b = bigLake[i] ? 14 : 1; for (const s of SEA_BOOST) if (inBox(lon, lat, s)) b = Math.max(b, s[4]); wt[i] = c * b; }
   }
 }
 // border-shaping cost: fractal noise (organic edges) + rivers and ridges act as natural frontiers
@@ -167,7 +189,7 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
   costF[i] = Math.exp((n - 0.5) * 3.6) * (river[i] ? 7 : 1) * (1 + Math.min(3, steep[i] * 14));
 }
 // 1444 realm outlines: province borders should follow them
-{
+if (!GEO) {
   const border = new Uint8Array(W * H);
   for (const r of REALMS) { if (!r.poly) continue; const pts = r.poly.map(([lo, la]) => [toX(lo), toY(la)]);
     for (let k = 0; k < pts.length; k++) { const [x0, y0] = pts[k], [x1, y1] = pts[(k + 1) % pts.length]; const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2) + 1;
@@ -178,11 +200,11 @@ fs.writeFileSync(path.join(TMP, 'cost.bin'), Buffer.from(costF.buffer));
 // ---------- 3. province groups ----------
 // Preferred: a reference province map (tools/reference/*.png, registered by tools/reference/register.py).
 // Fallback: real admin regions merged/split to LAND_PROVINCES.
-let G, grp, counts, LANDN, WASTEN = WASTE_PROVINCES;
+let G, grp, counts, LANDN, WASTEN = WASTE_PROVINCES, REFL = null;
 const REF_LABELS = path.join(TMP, 'ref_labels.bin'), REF_META = path.join(TMP, 'ref_meta.json');
 if (fs.existsSync(REF_LABELS) && fs.existsSync(REF_META) && process.env.NO_REF !== '1') {
   const meta = JSON.parse(fs.readFileSync(REF_META));
-  const ref = new Int32Array(fs.readFileSync(REF_LABELS).buffer.slice(0));
+  const ref = GEO ? GEO.ref : new Int32Array(fs.readFileSync(REF_LABELS).buffer.slice(0)); REFL = ref;
   const wasteSet = new Set(meta.waste);
   const present = new Set(); for (let i = 0; i < W * H; i++) if (ref[i] && cls[i] !== 0) present.add(ref[i]);
   const landIdsR = [...present].filter(r => !wasteSet.has(r)).sort((x, y) => x - y), wasteIdsR = [...present].filter(r => wasteSet.has(r)).sort((x, y) => x - y);
@@ -289,9 +311,8 @@ console.log('labels', total);
 const N = total + 1;
 const P = Array.from({ length: N }, (_, id) => ({ id, px: 0, sx: 0, sy: 0, w: 0, ref: -1, kind: id === 0 ? 'none' : id <= LANDN ? 'land' : id <= LANDN + WASTEN ? 'waste' : 'sea', adj: new Set(), coast: false, minx: W, maxx: 0, miny: H, maxy: 0 }));
 for (let y = 0; y < H; y++) {
-  const lat = toLat(y + 0.5), c = Math.cos(lat * Math.PI / 180);
   for (let x = 0; x < W; x++) {
-    const i = y * W + x, l = labels[i], p = P[l];
+    const i = y * W + x, l = labels[i], p = P[l], c = areaF[i];
     if (p.ref < 0) p.ref = x;
     let dx = x - p.ref; if (dx > W / 2) dx -= W; if (dx < -W / 2) dx += W;
     p.px++; p.sx += dx; p.sy += y; p.w += c;
@@ -303,7 +324,7 @@ for (let y = 0; y < H; y++) {
 for (const p of P) {
   if (!p.px) continue;
   let cx = p.ref + p.sx / p.px; cx = (cx + W) % W; const cy = p.sy / p.px;
-  p.cx = cx; p.cy = cy; p.lon = toLon(cx); p.lat = toLat(cy);
+  p.cx = cx; p.cy = cy; p.lon = pLon(cx, cy); p.lat = pLat(cx, cy);
   p.areaKm2 = p.w * KM_PER_PX * KM_PER_PX;
 }
 // coastal flag + straits (narrow water crossings, ≤3px) between land provinces
@@ -326,7 +347,7 @@ const places = JSON.parse(fs.readFileSync(placesSrc)).features.map(f => ({ name:
 const used = new Set();
 const byProv = new Map();
 for (const pl of places) {
-  const x = Math.floor(toX(pl.lon)) % W, y = Math.floor(toY(pl.lat)); if (y < 0 || y >= H) continue;
+  const [fx, fy] = toXY(pl.lon, pl.lat), x = ((Math.floor(fx) % W) + W) % W, y = Math.floor(fy); if (y < 0 || y >= H) continue;
   const l = labels[y * W + x]; if (P[l].kind !== 'land' && P[l].kind !== 'waste') continue;
   (byProv.get(l) || byProv.set(l, []).get(l)).push(pl);
 }
@@ -379,6 +400,49 @@ const nearestLand = (lon, lat) => { let best = null, bd = 1e18; const c = Math.c
 const owner = new Array(N).fill(null), best = new Float64Array(N).fill(Infinity);
 const heap = []; const hpush = e => { heap.push(e); let i = heap.length - 1; while (i) { const pa = (i - 1) >> 1; if (heap[pa][0] <= heap[i][0]) break; [heap[pa], heap[i]] = [heap[i], heap[pa]]; i = pa; } };
 const hpop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+// 1444 owners: from the reference owners map when present (tools/reference/owners.py), else outlines + growth
+const capitals = {};
+let NATS = NATIONS;
+const REF_OWN = path.join(TMP, 'ref_owners.json');
+if (REFL && fs.existsSync(REF_OWN) && process.env.NO_REF !== '1') {
+  const ro = JSON.parse(fs.readFileSync(REF_OWN));
+  // which reference province covers most of each game province
+  const votes = new Map();
+  for (let i = 0; i < W * H; i++) { const l = labels[i], r = REFL[i]; if (!r || !l || P[l].kind !== 'land') continue; const k = l * 8192 + r; votes.set(k, (votes.get(k) || 0) + 1); }
+  const refOf = new Int32Array(N), bestV = new Int32Array(N);
+  for (const [k, v] of votes) { const l = Math.floor(k / 8192), r = k % 8192; if (v > bestV[l]) { bestV[l] = v; refOf[l] = r; } }
+  // legend names → our nations (existing tags keep their missions, rulers and settings)
+  const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^the /, '').replace(/[^a-z]/g, '');
+  const ALIAS = { 'Navarra': 'NAV', 'The Papal State': 'PAP', 'The Knights': 'KNI', 'Great Horde': 'GOL', 'Ajuuraan': 'AJU', 'Imerina': 'MER', 'Kochin': 'COC', 'Assam': 'AHM', 'Kathmandu': 'NPL', 'Tsang': 'UTS', 'Chompa': 'CHA', 'Makassar': 'GOW', 'Cusco': 'INC', 'Uzbek': 'SHY', 'Oirat': 'OIR', 'Mongolia': 'MGK', 'Kanem Bornu': 'BOR', 'Gelre': 'GEL', 'Munich': 'BAV', 'Wolgast': 'POM', 'Baluchistan': 'KLT', 'Garha': 'GDW', 'Sioux': 'SIO', 'Colla': 'LUP', 'Chalchaqui': 'CLL', 'Munster': 'MNS' };
+  const exact = new Map(NATIONS.map(n => [n[1], n])), byNorm = new Map(); for (const n of NATIONS) byNorm.set(norm(n[1]), byNorm.has(norm(n[1])) ? null : n);
+  const byTag = Object.fromEntries(NATIONS.map(n => [n[0], n])), used = new Set(), legendTag = [];
+  NATS = [];
+  const mkTag = name => { const L = norm(name).toUpperCase(); const cands = [L.slice(0, 3), L[0] + L.slice(2, 4), L[0] + L[1] + L[L.length - 1], L[0] + L[2] + L[L.length - 1]];
+    for (const c of cands) if (c.length === 3 && !byTag[c] && !used.has(c)) return c;
+    for (let k = 0; k < 900; k++) { const c = L[0] + String.fromCharCode(65 + k % 26) + String.fromCharCode(65 + ((k / 26) | 0) % 26); if (!byTag[c] && !used.has(c)) return c; } };
+  const hex = ([r, g, b]) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+  ro.legend.forEach((d, k) => {
+    let n = ALIAS[d.name] ? byTag[ALIAS[d.name]] : exact.get(d.name) || byNorm.get(norm(d.name));
+    if (n && used.has(n[0])) n = null;
+    if (n) { used.add(n[0]); legendTag[k] = n[0]; NATS.push([n[0], n[1], n[2], n[3], n[4], [], { ...(n[6] || {}), color: hex(d.rgb) }]); }
+    else { const t = mkTag(d.name); used.add(t); legendTag[k] = t; NATS.push([t, d.name, null, null, 0, [], { color: hex(d.rgb) }]); }
+  });
+  for (const id of landIds) { const k = ro.owner[refOf[id]]; if (k !== undefined) owner[id] = legendTag[k]; }
+  // capitals: the historic seat if we know it, else the most central province
+  for (const nt of NATS) { const [tag, , lon, lat] = nt; const mine = landIds.filter(i => owner[i] === tag); if (!mine.length) continue;
+    if (lon !== null) capitals[tag] = mine.reduce((b, i) => (km(P[i], { lon, lat }) < km(P[b], { lon, lat }) ? i : b), mine[0]);
+    else { const c = { lon: mine.reduce((s, i) => s + P[i].lon, 0) / mine.length, lat: mine.reduce((s, i) => s + P[i].lat, 0) / mine.length };
+      capitals[tag] = mine.reduce((b, i) => (km(P[i], c) - P[i].areaKm2 / 4000 < km(P[b], c) - P[b].areaKm2 / 4000 ? i : b), mine[0]); nt[2] = P[capitals[tag]].lon; nt[3] = P[capitals[tag]].lat; } }
+  // subjects whose overlord is not on the map become independent
+  for (const nt of NATS) { const o = nt[6]; if (o.subjectOf && !capitals[o.subjectOf]) delete o.subjectOf; if (o.union && !capitals[o.union]) delete o.union; }
+  // new realms in the Empire's lands join the HRE (1444 borders: Low Countries, Germany, Bohemia, Austria, northern Italy)
+  const inHRE = (lon, lat) => (lon > 5.6 && lon < 17.2 && lat > 46.2 && lat < 54.9 && !(lon > 14.6 && lat > 53.3)) || (lon > 2.6 && lon <= 5.6 && lat > 49.4 && lat < 53.7) || (lon > 6.6 && lon < 12.4 && lat > 43.6 && lat <= 46.2) || (lon > 9.5 && lon < 12.4 && lat > 42.4 && lat <= 43.6);
+  for (const nt of NATS) { const o = nt[6]; if (o.hre !== undefined || !capitals[nt[0]] || NATIONS.some(x => x[0] === nt[0])) continue; const p = P[capitals[nt[0]]]; if (inHRE(p.lon, p.lat) && p.religion === 'catholic') o.hre = true; }
+  // tribes of the Americas, Siberia and Australia are tribal
+  for (const nt of NATS) { const o = nt[6]; if (o.gov || !capitals[nt[0]]) continue; const p = P[capitals[nt[0]]];
+    const meso = p.lon > -118 && p.lon < -82 && p.lat > 12 && p.lat < 24, andes = p.lon > -82 && p.lon < -63 && p.lat > -25 && p.lat < 6;
+    if ((p.lon < -30 && !meso && !andes) || (p.lat < -10 && p.lon > 110) || (p.lat > 55 && p.lon > 90) || (p.lon > 165)) o.gov = 'tribal'; }
+} else {
 // 1) hand-drawn 1444 outlines
 const inPoly = (lon, lat, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) c = !c; } return c; };
 const fixed = new Array(N).fill(null);
@@ -388,7 +452,6 @@ for (const id of landIds) { const p = P[id];
 for (const r of REALMS) if (r.near && !landIds.some(id => fixed[id] === r.tag && km(P[id], { lon: r.near[0], lat: r.near[1] }) <= r.near[2])) { const id = nearestLand(r.near[0], r.near[1]); if (km(P[id], { lon: r.near[0], lat: r.near[1] }) < 150) fixed[id] = r.tag; }
 for (const id of landIds) if (fixed[id]) { owner[id] = fixed[id]; best[id] = -1; }
 // 2) everyone else grows from their capital into land nobody's outline covers
-const capitals = {};
 for (const [tag, , lon, lat, reach, extras = []] of NATIONS) {
   const pts = [[lon, lat, reach], ...extras];
   pts.forEach(([x, y, r], k) => { let id = nearestLand(x, y); if (k === 0) { const own = landIds.filter(i => fixed[i] === tag); if (own.length && fixed[id] !== tag) id = own.reduce((b, i) => (km(P[i], { lon: x, lat: y }) < km(P[b], { lon: x, lat: y }) ? i : b), own[0]); capitals[tag] = id; } else if (km(P[id], { lon: x, lat: y }) > 100) return; if (!fixed[id]) hpush([0, id, tag, Math.max(r, 30)]); });
@@ -415,11 +478,12 @@ for (let round = 0; round < 6; round++) {
 // outlines win over growth everywhere they apply (except where a capital sits)
 for (const id of landIds) if (fixed[id] && !Object.values(capitals).includes(id)) owner[id] = fixed[id];
 
+}
 // religion: majors' provinces follow state religion near the core
-const natByTag = Object.fromEntries(NATIONS.map(n => [n[0], n]));
+const natByTag = Object.fromEntries(NATS.map(n => [n[0], n]));
 for (const id of landIds) {
   const t = owner[id]; if (!t) continue; const o = natByTag[t][6] || {};
-  if (o.rel && km(P[id], P[capitals[t]]) < natByTag[t][4] * 0.8 && !(t === 'TUR' && P[id].lon < 28.5 && P[id].lat > 39.5 && P[id].lon > 19)) P[id].religion = o.rel;
+  if (o.rel && capitals[t] && km(P[id], P[capitals[t]]) < Math.max(natByTag[t][4], 300) * 0.8 && !(t === 'TUR' && P[id].lon < 28.5 && P[id].lat > 39.5 && P[id].lon > 19)) P[id].religion = o.rel;
 }
 // development: regional base + capital + coast + farmland + randomness
 const DEV_BASE = { europe: 3.4, britain: 3.0, scandinavia: 2.2, e_europe: 2.4, balkans_anat: 2.8, persia: 2.6, arabia: 1.8, n_africa: 2.5, w_africa: 1.8, e_africa: 1.8, c_s_africa: 1.3, india: 3.4, china: 3.6, se_asia: 2.4, ne_asia: 1.6, japan: 3.0, insulindia: 2.0, philippines: 1.6, central_asia: 1.7, siberia: 1.0, n_america: 1.0, caribbean: 1.8, s_america: 1.4, oceania: 0.8 };
@@ -530,7 +594,7 @@ const provinces = P.slice(1).map(p => {
   if (p.kind === 'sea') o.node = p.node;
   return o;
 });
-const nations = NATIONS.map(([tag, name, lon, lat, reach, extras = [], o = {}]) => {
+const nations = NATS.map(([tag, name, lon, lat, reach, extras = [], o = {}]) => {
   if (!capitals[tag]) return null;
   const hash = [...tag].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7);
   const color = o.color || `hsl(${hash % 360},${45 + hash % 30}%,${42 + (hash >> 3) % 22}%)`;
