@@ -1,0 +1,20 @@
+{
+  "name": "realms-1444",
+  "version": "0.1.0",
+  "description": "A fast, browser-based grand strategy game starting in 1444.",
+  "scripts": {
+    "build:map": "node tools/fetch-data.mjs && node tools/build-map.mjs",
+    "sim": "node tools/headless.mjs",
+    "serve": "npx --yes http-server public -p 8080 -c-1",
+    "fetch:data": "node tools/fetch-data.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  },
+  "type": "module",
+  "private": true
+}

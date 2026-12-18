@@ -1,0 +1,141 @@
+# Design notes
+
+The baseline deliberately feels like EU4 so we have a known-good foundation. This document records
+how each system works today, what we changed on purpose, and the options for changes later.
+
+## 1. Map
+
+* **3,300 land provinces.** EU4 has roughly 3,000–3,600 land provinces, very dense in Europe and very
+  coarse in Siberia, inner Africa, the Americas and Australia. Here, density is set per region
+  (`tools/data/geo.mjs → DENSITY`), then smoothed with weighted Lloyd relaxation. Europe still has the
+  smallest provinces, but the coarse regions are split 2–4× finer than EU4, so expansion and
+  colonisation there have real steps.
+* **Reference province map.** Since the latest rebuild, shapes come from a reference province map
+  (MapChart, CC BY-SA). `tools/reference/register.py` reads each flat-coloured province, warps the image
+  onto our Natural Earth coastline (60 control points, then multi-scale "demons" registration; 97.9% land
+  overlap) and writes a label grid. `build-map.mjs` then uses each reference province as one province and only
+  smooths the edges and fills coast the reference missed. The fallback below is used when no reference is present.
+* **Real regions as building blocks (fallback).** Natural Earth admin-1 units are merged (preferring the same
+  country and the same 1444 realm) until each is big enough, then split with the noise/river/ridge
+  cost field when too big. 1,500+ provinces are exactly one real region, so places like Silesia, Bavaria,
+  Normandy or Andalusia have recognisable outlines. Borders are traced into smoothed vector lines
+  (`borders.json`) so they stay smooth at any zoom.
+* **Organic borders.** Provinces grow over a cost field of fractal noise, with rivers costing 7× and
+  steep terrain up to 4×, so borders wiggle and tend to follow rivers and mountain ridges like
+  hand-drawn maps.
+* **Terrain** is classified from Blue Marble colour and relief steepness (percentile-based mountains
+  and hills; desert, forest, jungle, steppe and tundra by colour and latitude).
+* **Wastelands** (Sahara, Rub' al Khali, Tibet, Taklamakan, Gobi, Greenland ice, Australian interior,
+  Arctic islands) are impassable.
+* **Straits** connect land provinces across ≤ 3 pixels (~30 km) of water (Bosporus, Messina, Øresund,
+  Gibraltar…).
+* **Sea zones (340)** carry trade-node membership and let armies of coastal realms cross the sea
+  (abstracted transports; no naval combat yet).
+
+## 2. Economy
+
+### Baseline (EU4-like, implemented)
+* **Tax** = tax dev × 0.75 ducats/year × modifiers × (1 − autonomy).
+* **Production** = prod dev × 0.2 goods × price.
+* **Trade.** Every province's goods value enters its trade node. In each node, nations whose home node
+  it is collect their share of trade power; everyone else steers value downstream towards their own
+  home (+5% per hop). End nodes (English Channel, Genoa, Venice region…) are rich.
+* **Buildings.** Temple, workshop, marketplace, barracks and fortress, plus tier-2 cathedral,
+  manufactory, trade depot and training fields from adm tech 10.
+* **Advisors** (+1–3 monarch points/month at rising cost), loans, inflation from gold, bankruptcy,
+  coring (3 years) with 75% autonomy on non-cores, institutions (Renaissance 1450 … Industrialisation
+  1760) that spread province to province and raise tech cost until embraced.
+
+### Alternatives to make it more interesting (pick 1–2, all are self-contained)
+| Option | What changes | Why it's fun | Cost |
+|---|---|---|---|
+| **A. Living prices** | Each good's price follows global supply vs. demand, plus shocks (New World silver crashes gold, spice prices fall once the Cape route opens, the Columbian Exchange adds goods). | Trade-good choices matter; history drives the economy. | Small. One monthly price pass plus a few events. |
+| **B. Population & prosperity** | Provinces get a population that grows or shrinks (war, plague, famine, prosperity). Development becomes a ceiling that population fills. | Devastation and recovery feel real; plague events bite. | Medium. |
+| **C. Physical trade routes** | Trade between nodes travels as caravans and fleets that can be raided, protected or blockaded. | War has economic targets beyond sieges; privateering. | Medium-large. |
+| **D. Crown land & estates** | Each province is crown, noble, clergy or burgher land. Crown land pays full tax; estates give troops, stability or money in exchange for land. | A real internal-politics loop with choices every few years. | Medium. |
+| **E. Credit market** | Banking houses (Fugger, Medici, Genoese) lend at rates set by your stability, debt and prestige. Defaults ruin your rate for decades. | Money becomes strategic; war financing matters. | Small-medium. |
+| **F. Regional markets** | Goods are sold in regional markets; owning both ends of a chain (wool → cloth) gives a bonus. | Mercantilism and conquest for economic reasons. | Large. |
+
+**Recommendation:** start with **A + E**. They are cheap, they make the 1500s Price Revolution and
+war financing come alive, and they don't break the EU4 feel. **D** is the best next step after that.
+
+## 3. Combat
+
+EU4 rules: combat width, front/back rows, 3-day fire and shock phases, d10 rolls + general pips −
+terrain, morale damage, discipline vs. tactics, 12-day stackwipe at 10:1.
+
+### Making cannons less dominant late
+In EU4, late artillery does roughly double fire damage from the back row and full damage from the
+front, so late wars become artillery spam. Changes (all knobs in `config.js → military`):
+
+1. Back-row artillery deals **25%** of its fire damage (EU4: 50%).
+2. **Diminishing returns.** Artillery beyond half the combat width only adds 30% of its damage.
+3. **Fire cap.** Artillery's fire modifier never scales past 2.2.
+4. Front-row artillery takes **+25% casualties**.
+5. Armies with more than 25% artillery move **15% slower**; artillery costs 40 ducats and 0.6/month.
+6. From mil tech 20, **infantry gets +25% fire**, so line infantry is the late-game backbone.
+
+The result: a 50/50 infantry–artillery stack no longer beats a 75/25 one, and cavalry flanks stay
+useful. Tune with `npm run sim` and by playing.
+
+## 4. AI
+
+* **Strategic (monthly, staggered so not everyone thinks on the same day).** Buy tech, raise
+  stability, develop only when cheap, build, hire advisors, repay loans, recruit towards the force
+  limit within budget, find allies against threats (never allies it plans to conquer), colonise, sue
+  for peace, and pick wars.
+* **War choice.** Candidate targets are neighbours plus owners of mission/momentum provinces. Value =
+  wanted development × mission weight × momentum. It needs a casus belli and a strength ratio
+  (its side vs. defender + likely allies + coalition + HRE emperor) above `warRatio`.
+* **Tactical (every 5–9 days per army).** Breadth-first search out to 14 provinces: attack weaker
+  stacks, besiege the main war target's provinces (capital first), retake occupied land, retreat from
+  stronger stacks. Allies' wars are fought only near home. If no land target exists, the army ships to
+  the nearest enemy province.
+
+### Staying historical as time passes
+Three layers, from soft to hard. The **History** setting on the start screen controls them:
+1. **Mission trees** (`missions.js`). Each opens on a historical date and grants claims so the AI has a
+   reason to act. Urgency rises the longer a mission stays open past its date.
+2. **Historical anchors** (`events.js → HISTORY_ANCHORS`). For example, "TUR should own
+   Constantinople by 1453". If the AI is behind schedule it gets *Historical Momentum* (morale,
+   siege, less AE, high war priority) until it catches up. Plausible mode = 1×, historical = 2×,
+   free = off. The player never gets momentum.
+3. **Historical decline** (`HISTORY_DECLINE`) weakens realms that really fell apart (Timurids, Golden
+   Horde, Qara Qoyunlu, late Ming, Aztec and Inca epidemics…), and **spawns** add the Safavids,
+   Mughals, Kazakhs and the Dutch Revolt.
+
+Current results over 160 simulated years (two seeds): Constantinople falls and stays Ottoman, Spain
+and Russia form, the Safavids rise, Portugal takes Brazil, Castile conquers part of Peru and Mexico,
+the Reformation spreads. Muscovy now gathers the Rus by about 1470 but only partly absorbs Novgorod by 1600. Still too weak: the Mughals rarely take Delhi, the Qing don't form, and the
+Ottomans under-expand into Egypt and Hungary. These are the next tuning targets (`npm run sim`).
+
+## 5. Great Powers
+Score = development × (1 + techs/90); the top 8 non-subjects are Great Powers.
+
+Peace cost of a province = the larger of its share of the loser's development × 80% and 0.55% per point of development, plus 1. Unoccupied provinces cost 1.5×.
+* GPs can intervene when a top-3 power attacks a minor that a GP's rival is fighting.
+* Every non-GP gets −10 opinion of GPs, and other GPs get −25 opinion of the leader.
+* Coalitions form at 50 aggressive expansion (40 against the leader). They join wars only when the
+  target attacks one of their members.
+
+## 6. Ideas, policies and estates
+
+* **Idea groups** (`src/data/ideagroups.js`): 19 groups × 7 ideas plus a completion bonus. Slots open at
+  administrative tech 4, 7, 10, 13, 16, 19, 22, 25. An idea costs 400 power, +4% for each idea already taken.
+* **National ideas** (`src/data/ideas.js`): traditions apply at once; one national idea unlocks per 3 group
+  ideas; the ambition comes with the seventh. 27 major realms have their own set, everyone else a regional set.
+* **Policies**: 17, each needing two completed groups; up to 3 per category. They cost 1 power a month.
+* **Estates**: loyalty drifts towards 45 plus privileges and stability; above 60 the estate's bonus applies,
+  below 30 its penalty. Influence over 80 with low loyalty risks a revolt (stability −2).
+* **AI**: picks groups in a per-region order (colonial realms favour Exploration once their colonial era nears),
+  buys ideas when it has power to spare after technology, enacts one policy per category, grants a privilege when an
+  estate sulks and revokes one when it grows too strong, sends missionaries, hires generals for big stacks and
+  mercenaries when manpower runs dry in a war.
+
+## 7. Roadmap
+1. Naval units and combat (transports are abstracted now).
+2. A visual mission-tree view and more trees (Venice, Burgundy, the Mamluks, Japan, the Bahmanis…).
+3. Hand-tuned 1444 borders and province names for Europe and the Middle East.
+4. Economy option A + E.
+5. The HRE reform track, Ages, naval combat. (Generals and mercenaries are in.)
+6. Multiplayer via a shared seed + lockstep inputs (the engine is deterministic given the seed).
