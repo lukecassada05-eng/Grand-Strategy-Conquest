@@ -157,7 +157,18 @@ Peace cost of a province = the larger of its share of the loser's development ×
 * **Shogunate**: authority +0.1/month + 0.03 × Shogun's stability, −0.08 per war between daimyos. ≥60: no wars between daimyos; ≥50: 5% tribute.
 * **Doom**: +0.3/month; −3 per battle won, −5 per province conquered, −25 per great sacrifice (20% manpower, every 5 years).
 
-## 10. Roadmap
+## 10. Sieges, late game and economy rules (from the reference notes)
+
+* **Siege phase** every 15 × fort level days (max 30, shorter with siege ability, longer with fort defence): 1d14 + status + general siege + artillery (regiments ÷ fort level, max 5) − fort level − 2 (port not blockaded) + 3 per breach. 1–4 disease (−5% strength), 12–13 shortage (+2/+3 status), 14+ breach, 20+ surrender, otherwise status +1. Assault after a breach (20% infantry losses); barrage once per siege for 50 MIL.
+* **River crossings** are worked out at load time from the major rivers that cut the line between two neighbouring provinces (about 1,900 pairs).
+* **Governing capacity** = (200 + 20 × admin tech + 0.75 × development, capped at 1,500) × (1 + modifiers + absolutism × 0.2%). Overrun (capped at 100%) adds that much to core cost and half as much to AE, advisor and stability costs.
+* **Absolutism** from 1620: +2 a year + stability + modifiers, −3 at negative stability, up to 30 + 0.7 × crownland − 4 per privilege (+20 after a won Court and Country). At 100: core cost −30%, AE −20%, discipline +5%.
+* **Mercantilism** adds 0.5% provincial trade power per point (EU4 uses 2%; our trade power base is larger).
+* **Bankruptcy** when loans hit 10 or interest exceeds income.
+* **Hegemons** (from 1650): best income ≥ 90/month, most regiments ≥ 100, biggest navy score ≥ 120.
+* **The Revolution** (1750+): revolutionary progress grows with negative stability, unrest, debt, war exhaustion and high absolutism; at 100 the realm becomes a Revolutionary Republic (+20% morale, +25% manpower and force limit).
+
+## 11. Roadmap
 2. A visual mission-tree view and more trees (Venice, Burgundy, the Mamluks, Japan, the Bahmanis…).
 3. Hand-tuned 1444 borders and province names for Europe and the Middle East.
 4. Economy option A + E.
