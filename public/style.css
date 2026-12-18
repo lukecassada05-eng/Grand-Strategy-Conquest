@@ -281,3 +281,7 @@ ol.reforms li.done { color: var(--ok); } ol.reforms li.next { color: var(--vellu
 .pitem:hover { background: #3a2e28; } .pitem.on { background: #4a3a2c; }
 .verdict { padding: 6px 8px; border-radius: 3px; font-size: 13px; } .verdict.ok { background: #24361f; color: var(--ok); } .verdict.no { background: #3a201c; color: #e07a64; }
 @media (max-width: 760px) { .pgrid { grid-template-columns: 1fr; } }
+
+#moveMode { background: rgba(35, 27, 25, .92); border: 1px solid #5a4536; border-radius: 4px; padding: 5px 10px; font-size: 13px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+#moveMode input { accent-color: var(--brass); width: 16px; height: 16px; }
+#moveMode.on { border-color: var(--brass); }
