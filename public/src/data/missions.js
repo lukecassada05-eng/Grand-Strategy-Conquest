@@ -11,6 +11,7 @@
 
 const T = rows => rows.map(([id, col, title, desc, goal, reward, req = [], year = 1444, ai = 1]) => ({ id, col, title, desc, goal, reward, req, year, ai }));
 
+import { MORE_MISSIONS } from './missions_more.js';
 export const MISSIONS = {
   // ======================= IBERIA =======================
   CAS: T([
@@ -376,6 +377,7 @@ export const MISSIONS = {
     ['ned_cape', 2, 'Cape Colony', 'Found a waystation at the Cape.', { colonies: { area: 'cape', n: 1 } }, { dip: 50 }, ['ned_voc'], 1652, 2],
     ['ned_new', 3, 'New Netherland', 'Settle the Hudson.', { colonies: { area: 'new_england', n: 1 } }, { dip: 50 }, ['ned_free'], 1614],
   ]),
+  ...MORE_MISSIONS,
 };
 
 // Every nation without its own tree gets this one.
