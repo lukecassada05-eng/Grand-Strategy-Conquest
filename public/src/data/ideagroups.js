@@ -63,6 +63,16 @@ export const POLICIES = [
   ['noble_cavalry', 'Noble Cavalry', 'mil', 'aristocratic', 'offensive', { cavalry: 0.15 }],
   ['marine_corps', 'Marine Corps', 'mil', 'maritime', 'defensive', { movement: 0.1, morale: 0.05 }],
   ['free_companies', 'Free Companies', 'mil', 'mercenary', 'offensive', { mercCost: -0.15, siege: 0.05 }],
+  // high-impact policies from the reference list
+  ['vassal_integration', 'Vassal Integration Act', 'dip', 'administrative', 'influence', { annexCost: -0.15 }],
+  ['military_drill', 'The Military Drill', 'mil', 'economic', 'quality', { discipline: 0.05 }],
+  ['modern_firearms', 'Modern Firearm Techniques', 'mil', 'innovative', 'quality', { infantry: 0.15 }],
+  ['cannon_foundries', 'Cannon Foundries', 'mil', 'offensive', 'economic', { artillery: 0.1 }],
+  ['separatism_policy', 'Pacification Act', 'adm', 'humanist', 'offensive', { unrest: -1 }],
+  ['war_diplomacy', 'Combat Diplomacy', 'dip', 'diplomatic', 'offensive', { siege: 0.1, diploRep: 1 }],
+  ['religious_army', 'Holy Armies', 'mil', 'religious', 'quantity', { morale: 0.1 }],
+  ['mass_production', 'Mass Production', 'dip', 'trade', 'quantity', { production: 0.2 }],
+  ['siege_engineers', 'Siege Engineers', 'dip', 'espionage', 'offensive', { siege: 0.1 }],
 ].map(([id, name, cat, a, b, fx]) => ({ id, name, cat, a, b, fx }));
 export const MAX_POLICIES = 3; // per category
 

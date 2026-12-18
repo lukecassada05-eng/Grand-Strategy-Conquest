@@ -35,7 +35,7 @@ export const CONFIG = {
   },
 
   diplomacy: {
-    aeDecayPerYear: 2.0, aeRadiusKm: 1200, coalitionThreshold: 50, coalitionMin: 3,
+    aeDecayPerYear: 2.0, aeRadiusKm: 1200, coalitionThreshold: 50, coalitionMin: 4,
     allyCallChance: 0.85, gpInterventionChance: 0.25, truceYears: 5, maxAllies: 4,
   },
 
