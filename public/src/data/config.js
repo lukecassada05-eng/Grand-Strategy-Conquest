@@ -20,8 +20,8 @@ export const CONFIG = {
 
   military: {
     regimentSize: 1000,
-    cost: { inf: 10, cav: 25, art: 40 },          // recruit cost (art ×2 vs EU4 baseline)
-    upkeep: { inf: 0.17, cav: 0.42, art: 0.6 },   // ducats / month per regiment
+    cost: { inf: 10, cav: 25, art: 30 },          // recruit cost (reference/eu4_engine_internals_1444.Rmd)
+    upkeep: { inf: 0.2, cav: 0.5, art: 0.6 },     // ducats / month per regiment
     speedKmPerDay: 28,
     // --- the cannon nerf ---
     artBackRowMult: 0.25,      // EU4 is 0.5: artillery in the back row deals a quarter of its fire damage

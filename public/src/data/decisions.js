@@ -4,6 +4,12 @@
 const capIn = (S, n, areas) => areas.some(a => (S.areas[a] || []).includes(n.capital));
 const ownsAll = (areas, pct = 0.8) => areas.map(a => [`Own ${Math.round(pct * 100)}% of ${a.replace(/_/g, ' ')}`, (S, n, E) => E.owns(n, a, pct)]);
 const provsIn = (S, n, areas) => { const set = new Set(areas.flatMap(a => S.areas[a] || [])); let k = 0; for (const id of set) if (S.provinces[id].own === n.tag) k++; return k; };
+import { resolveCities } from './cities.js';
+const cityPid = (S, name) => { S.cityPid ||= resolveCities(S); return S.cityPid[name]; };
+// own (and, where the reference says so, core) the named cities
+const cities = (names, core = false) => [`${core ? 'Own and core' : 'Own'} ${names.join(', ')}`, (S, n) => names.every(c => { const p = S.provinces[cityPid(S, c)]; return p && p.own === n.tag && (!core || p.cores.includes(n.tag)); })];
+const anyCity = (names, core = false) => [`${core ? 'Own and core' : 'Own'} ${names.join(' or ')}`, (S, n) => names.some(c => { const p = S.provinces[cityPid(S, c)]; return p && p.own === n.tag && (!core || p.cores.includes(n.tag)); })];
+const exists = t => (S) => S.nations[t]?.alive;
 const notFormed = (id) => ['Not yet formed', (S) => !S.flags['formed_' + id]];
 const admTech = t => [`Administrative technology ${t}`, (S, n) => n.tech.adm >= t];
 const notSubject = ['Not a subject of another realm', (S, n) => !n.subjectOf];
@@ -155,9 +161,63 @@ export const DECISIONS = [
     who: (S, n) => ['GRA', 'MOR', 'TUN', 'TLC', 'FEZ'].includes(n.tag) && ['sunni', 'shiite', 'ibadi'].includes(n.rel),
     req: [notFormed('andalusia_f'), notSubject, ...ownsAll(['granada', 'andalusia'], 0.9), ['Own Toledo and Valencia', (S, n, E) => E.owns(n, 'castile', 0.4) && E.owns(n, 'aragon', 0.3)]],
     fx: form('andalusia_f', 'Andalusia', '#1f9e5a', (S, n, E) => E.mod(n, 'Al-Andalus Restored', 1200, { morale: 0.15, ideaCost: -0.1, production: 0.15, colonists: 1 })) },
+  // ---------- Winds of Change formables ----------
+  { id: 'austria_hungary', name: 'Form Austria-Hungary', ai: 0.4,
+    text: 'Join the Austrian and Hungarian crowns into a dual monarchy.',
+    who: (S, n) => n.tag === 'HAB',
+    req: [notFormed('austria_hungary'), notSubject, admTech(15), ['Hungary is our junior partner or we hold it', (S, n, E) => E.isUnionJunior('HUN', 'HAB') || E.owns(n, 'hungary', 0.8)], ['Bohemia is ours or our junior partner', (S, n, E) => E.isUnionJunior('BOH', 'HAB') || E.owns(n, 'bohemia', 0.7)]],
+    fx: form('austria_hungary', 'Austria-Hungary', '#e8e3d0', (S, n, E) => { if (E.isUnionJunior('HUN', 'HAB')) E.integrate('HAB', 'HUN'); E.mod(n, 'Dual Monarchy', 1200, { govCap: 0.1, manpower: 0.15, cavalry: 0.1 }); }) },
+  { id: 'greater_moravia', name: 'Restore Greater Moravia', ai: 0.4,
+    text: 'Unite the western Slavs under the crown of Saints Cyril and Methodius.',
+    who: (S, n) => ['BOH', 'MRV'].includes(n.tag),
+    req: [notFormed('greater_moravia'), notSubject, admTech(10), ...ownsAll(['bohemia', 'moravia'], 0.9), ['Own Silesia or Greater Poland', (S, n, E) => E.owns(n, 'silesia', 0.5) || E.owns(n, 'great_poland', 0.5)]],
+    fx: form('greater_moravia', 'Greater Moravia', '#3f6fa1', (S, n, E) => E.mod(n, 'Great Moravian Legacy', 1200, { govCap: 0.05, morale: 0.1, missionary: 0.01 })) },
+  { id: 'ayyubid', name: 'Restore the Ayyubid Empire', ai: 0.5,
+    text: 'The heirs of Saladin rule again from Cairo to Damascus.',
+    who: (S, n) => ['HIA', 'HSN'].includes(n.tag),
+    req: [notFormed('ayyubid'), notSubject, ...ownsAll(['egypt', 'levant', 'hejaz'], 0.6)],
+    fx: form('ayyubid', 'Ayyubid Empire', '#c9a227', (S, n, E) => E.mod(n, 'Heirs of Saladin', 1200, { morale: 0.15, prestigeYearly: 1, warscoreCost: -0.1 })) },
+  { id: 'divine_religion', name: 'Proclaim the Divine Faith', ai: 0.3,
+    text: 'A court faith that draws on every tradition of India and soothes the quarrels of the realm.',
+    who: (S, n) => (n.formed || []).includes('mughals') || n.tag === 'MUG',
+    req: [notFormed('divine_religion'), admTech(15), ['Stability +1 or more', (S, n) => n.stab >= 1]],
+    fx: (S, n, E) => { S.flags.formed_divine_religion = n.tag; n.formed = [...(n.formed || []), 'divine_religion']; E.mod(n, 'Divine Faith', 2400, { unrest: -2, admPts: 1, dipPts: 1 }); E.news('The Divine Faith', `${n.name} proclaims a court faith drawing on all the traditions of India.`, n.tag); } },
+  { id: 'maya', name: 'Form Maya', ai: 0.5,
+    text: 'Proclaim a single Mayan realm over the Yucatán.',
+    who: (S, n) => ['XIU', 'ITZ', 'CCO', 'KIC'].includes(n.tag),
+    req: [notFormed('maya'), notSubject, ...ownsAll(['yucatan'], 0.9)],
+    fx: form('maya', 'Maya', '#2e8b6e', (S, n, E) => E.mod(n, 'Mayan Confederation', 1200, { coreCost: -0.1, infantry: 0.1 })) },
   { id: 'mandate', name: 'Claim the Mandate of Heaven', ai: 0.5,
     text: 'Seize the throne of the Middle Kingdom.',
     who: (S, n) => S.celestial && S.celestial.tag !== n.tag && S.provinces[n.capital].ll[0] > 85 && S.provinces[n.capital].ll[1] > 15,
     req: [notSubject, ['Own 60% of the Beijing region', (S, n, E) => E.owns(n, 'beijing', 0.6)], ['The Emperor of China has lost Beijing', (S, n, E) => !E.owns(S.celestial.tag, 'beijing', 0.3)]],
     fx: (S, n, E) => E.takeMandate(n) },
 ];
+
+// Requirements exactly as listed in reference/eu4_events_decisions_ideas.Rmd (Part II: Formable Nation Decisions)
+const muslim = r => ['sunni', 'shiite', 'ibadi'].includes(r);
+const REQ = {
+  prussia: [notFormed('prussia'), notSubject, admTech(10), ['Not the Emperor or the Papal State', (S, n) => !n.emperor && n.tag !== 'PAP'], ['Protestant, Reformed, Hussite or Anglican (the Teutonic Order may stay Catholic)', (S, n) => ['protestant', 'reformed', 'hussite', 'anglican'].includes(n.rel) || n.tag === 'TEU'], cities(['Königsberg', 'Danzig'], true), anyCity(['Warmia', 'Stolp', 'Neumark'], true)],
+  germany: [notFormed('germany'), notSubject, atPeace, admTech(20), ['Not the Papal State', (S, n) => n.tag !== 'PAP'], ['Own 50 provinces in Germany', (S, n) => provsIn(S, n, ['brandenburg', 'saxony', 'bavaria', 'rhineland', 'franconia', 'swabia', 'pomerania', 'bremen_verden', 'holstein', 'lusatia', 'prussia', 'silesia']) >= 50], cities(['Berlin', 'Königsberg', 'Frankfurt', 'Munich', 'Nuremberg', 'Hamburg', 'Cologne'], true)],
+  britain: [notFormed('britain'), notSubject, admTech(10), ['Own and core London, Oxfordshire, Wessex, Lothian and Aberdeen, or hold Scotland in a personal union', (S, n, E) => cities(['London', 'Oxfordshire', 'Wessex', 'Lothian', 'Aberdeen'], true)[1](S, n) || (n.tag === 'ENG' && E.isUnionJunior('SCO', 'ENG')) || (n.tag === 'SCO' && E.isUnionJunior('ENG', 'SCO'))]],
+  spain: [notFormed('spain'), notSubject, admTech(10), ['Diplomatically: the other Iberian crown is our junior partner and no Muslim province is left in Iberia — or militarily: own Madrid, Barcelona, Seville, Granada, Zaragoza and Valencia', (S, n, E) => {
+    const dip = E.isUnionJunior(n.tag === 'CAS' ? 'ARA' : 'CAS', n.tag) && !S.provinces.some(p => p && p.k === 'l' && p.ll[0] > -9.5 && p.ll[0] < 3.4 && p.ll[1] > 36 && p.ll[1] < 43.8 && p.own && muslim(S.nations[p.own]?.rel));
+    return dip || cities(['Madrid', 'Barcelona', 'Seville', 'Granada', 'Zaragoza', 'Valencia'])[1](S, n); }]],
+  france: [notFormed('france'), notSubject, admTech(10), ['France does not exist', (S) => !S.nations.FRA?.alive], cities(['Paris', 'Chartres', 'Orléans', 'Blois', 'Champagne'], true)],
+  lotharingia: [notFormed('lotharingia'), notSubject, cities(['Dijon', 'Metz', 'Luxembourg', 'Liège', 'Aachen'])],
+  netherlands: [notFormed('netherlands'), notSubject, admTech(10), cities(['Breda', 'Zeeland', 'Holland', 'Utrecht', 'Gelre', 'Friesland'], true)],
+  italy: [notFormed('italy'), notSubject, admTech(10), cities(['Genoa', 'Milan', 'Verona', 'Mantua', 'Florence', 'Siena', 'Roma', 'Ancona'], true)],
+  sardinia_piedmont: [notFormed('sardinia_piedmont'), notSubject, admTech(10), ['Own Turin, Nice, Savoy, Sassari and Cagliari (or Savoy holds Sardinia)', (S, n) => cities(['Turin', 'Nice', 'Savoy', 'Sassari', 'Cagliari'])[1](S, n) || (n.tag === 'SAV' && S.nations.SAR?.subjectOf === 'SAV')]],
+  lublin: [notFormed('commonwealth'), admTech(10), ['Stability +1 or more', (S, n) => n.stab >= 1], ['Lithuania (or Poland) is our junior partner', (S, n, E) => E.isUnionJunior(n.tag === 'POL' ? 'LIT' : 'POL', n.tag)], cities(['Danzig', 'Marienburg', 'Warsaw', 'Krakow'])],
+  scandinavia: [notFormed('scandinavia'), notSubject, admTech(18), cities(['Stockholm', 'Copenhagen', 'Oslo', 'Akershus', 'Sjælland', 'Skåne'])],
+  russia: [notFormed('russia'), notSubject, admTech(10), cities(['Moscow', 'Novgorod'], true), cities(['Tver', 'Yaroslavl', 'Smolensk', 'Ryazan'])],
+  roman_empire_west: [notFormed('roman_empire'), notSubject, ['Not in the HRE and not the Papal State', (S, n) => !n.hre && n.tag !== 'PAP'], ...ownsAll(['ile_de_france', 'paris', 'lombardy', 'rome', 'naples', 'castile', 'andalusia', 'greece', 'thrace', 'anatolia', 'levant'], 1), cities(['London', 'York', 'Zeeland', 'Vienna', 'Cairo', 'Tunis', 'Fez'])],
+  qing: [notFormed('qing'), notSubject, cities(['Beijing', 'Nanjing', 'Xian', 'Shenyang']), ['Ming does not exist, or we hold the Mandate of Heaven', (S, n) => !S.nations.MNG?.alive || S.celestial?.tag === n.tag]],
+  mughals: [notFormed('mughals'), notSubject, cities(['Delhi', 'Lahore', 'Sirhind', 'Central Doab'])],
+  persia: [notFormed('persia'), notSubject, admTech(10), cities(['Tabriz', 'Isfahan', 'Qazvin', 'Shiraz', 'Hamadan', 'Yazd'])],
+  bharat: [notFormed('bharat'), notFormed('hindustan'), notSubject, cities(['Delhi', 'Agra', 'Lahore', 'Bengal', 'Vijayanagar', 'Golconda'])],
+  hindustan: [notFormed('bharat'), notFormed('hindustan'), notSubject, cities(['Delhi', 'Agra', 'Lahore', 'Bengal', 'Vijayanagar', 'Golconda'])],
+  andalusia: [notFormed('andalusia_f'), notSubject, cities(['Granada', 'Córdoba', 'Seville', 'Toledo', 'Valencia', 'Badajoz'])],
+  byzantium: [notFormed('byzantium'), notSubject, cities(['Constantinople', 'Edirne', 'Thessaly', 'Morea', 'Achaea'])],
+};
+for (const d of DECISIONS) if (REQ[d.id]) d.req = REQ[d.id];
