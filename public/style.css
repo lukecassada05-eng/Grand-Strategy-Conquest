@@ -208,3 +208,22 @@ tr.click { cursor: pointer; } tr.click:hover td { background: var(--walnut-2); }
 .estate .priv { display: flex; justify-content: space-between; gap: 6px; align-items: center; padding: 4px 0; border-top: 1px solid #33282372; }
 .estate .priv button { font-size: 11px; padding: 2px 8px; }
 @media (max-width: 760px) { .ideagrid { grid-template-columns: 1fr; } .slots { grid-template-columns: repeat(2, minmax(0, 1fr)); } .estgrid { grid-template-columns: 1fr; } }
+
+/* flags, decisions, empire window */
+svg.flag { vertical-align: -3px; border-radius: 2px; flex: none; }
+#picks button svg.flag { margin-right: 6px; }
+#swatch svg.flag { display: block; }
+#decisions { width: min(720px, 96vw); }
+.decision { border: 1px solid #4a3a32; border-radius: 4px; padding: 10px 14px; margin-bottom: 10px; background: #1d1614; }
+.decision.ready { border-color: var(--ok); }
+.decision h3 { margin: 0 0 4px; font: 500 18px var(--sc); }
+.decision ul { margin: 6px 0 8px; padding: 0; list-style: none; font-size: 13px; }
+.decision li.ok { color: var(--ok); } .decision li.no { color: #e07a64; }
+#world { width: min(1080px, 96vw); }
+.wgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.wgrid section { border: 1px solid #4a3a32; border-radius: 4px; padding: 10px 12px; background: #1d1614; font-size: 13px; }
+.wgrid h3 { margin: 0 0 6px; font: 500 18px var(--sc); }
+.wgrid table { width: 100%; }
+ol.reforms { padding-left: 18px; margin: 6px 0; } ol.reforms li { margin-bottom: 5px; color: #9c8b76; }
+ol.reforms li.done { color: var(--ok); } ol.reforms li.next { color: var(--vellum); }
+@media (max-width: 860px) { .wgrid { grid-template-columns: 1fr; } }
