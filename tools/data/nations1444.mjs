@@ -101,7 +101,7 @@ export const NATIONS = [
   // ---- Balkans & Aegean
   ['BYZ', 'Byzantium', 28.97, 41.01, 55, [[22.4, 37.07, 100]], { rn: "John VIII", color: '#8e3fa0', rel: 'orthodox', ruler: [3, 3, 2] }],
   ['TUR', 'Ottomans', 26.55, 41.68, 600, [[29.06, 40.18, 330]], { rn: "Mehmed II", color: '#86b35e', rel: 'sunni', ruler: [4, 4, 5] }],
-  ['SER', 'Serbia', 20.93, 44.66, 150, [], { rn: "Đurađ Branković", color: '#b97b7b', rel: 'orthodox', subjectOf: 'TUR', ruler: [3, 3, 2] }],
+  ['SER', 'Serbia', 20.93, 44.66, 150, [], { rn: "Đurađ Branković", color: '#b97b7b', rel: 'orthodox', ruler: [3, 3, 2] }],
   ['BOS', 'Bosnia', 18.2, 44.0, 120, [], { rel: 'catholic' }],
   ['HER', 'Herzegovina', 17.88, 43.26, 60, [], { rel: 'orthodox' }],
   ['ZET', 'Zeta', 19.26, 42.44, 40, [], { rel: 'orthodox' }],
