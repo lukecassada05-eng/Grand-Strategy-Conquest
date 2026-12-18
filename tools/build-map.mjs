@@ -351,7 +351,7 @@ for (const pl of places) {
   const l = labels[y * W + x]; if (P[l].kind !== 'land' && P[l].kind !== 'waste') continue;
   (byProv.get(l) || byProv.set(l, []).get(l)).push(pl);
 }
-const SEA_NAMES = [[-30, 40, 'Atlantic'], [-50, 10, 'Atlantic'], [-20, -25, 'South Atlantic'], [75, -10, 'Indian Ocean'], [-150, 20, 'Pacific'], [160, 10, 'Pacific'], [-100, -30, 'Pacific'], [15, 38, 'Mediterranean'], [20, 57, 'Baltic'], [3, 56, 'North Sea'], [35, 43, 'Black Sea'], [50, 42, 'Caspian'], [38, 20, 'Red Sea'], [62, 15, 'Arabian Sea'], [88, 14, 'Bay of Bengal'], [115, 12, 'South China Sea'], [125, 30, 'East China Sea'], [-85, 23, 'Gulf of Mexico'], [-72, 15, 'Caribbean'], [135, 40, 'Sea of Japan'], [-80, 60, 'Hudson Bay'], [-60, -50, 'South Atlantic'], [40, 72, 'Barents Sea'], [-20, 70, 'Norwegian Sea'], [150, 55, 'Okhotsk'], [-170, 60, 'Bering Sea']];
+const SEA_NAMES = [[25, 38.6, 'Aegean Sea'], [16.5, 42.6, 'Adriatic Sea'], [18.5, 37, 'Ionian Sea'], [11, 40, 'Tyrrhenian Sea'], [-5, 45.5, 'Bay of Biscay'], [20.5, 62.5, 'Gulf of Bothnia'], [51, 27, 'Persian Gulf'], [134, 40, 'Sea of Japan'], [-84, 45, 'Great Lakes'], [75, 46, 'Lake Balkhash'], [-5.5, 36, 'Strait of Gibraltar'], [12, 56, 'Danish Straits'], [-30, 40, 'Atlantic'], [-50, 10, 'Atlantic'], [-20, -25, 'South Atlantic'], [75, -10, 'Indian Ocean'], [-150, 20, 'Pacific'], [160, 10, 'Pacific'], [-100, -30, 'Pacific'], [15, 38, 'Mediterranean'], [20, 57, 'Baltic'], [3, 56, 'North Sea'], [35, 43, 'Black Sea'], [50, 42, 'Caspian'], [38, 20, 'Red Sea'], [62, 15, 'Arabian Sea'], [88, 14, 'Bay of Bengal'], [115, 12, 'South China Sea'], [125, 30, 'East China Sea'], [-85, 23, 'Gulf of Mexico'], [-72, 15, 'Caribbean'], [135, 40, 'Sea of Japan'], [-80, 60, 'Hudson Bay'], [-60, -50, 'South Atlantic'], [40, 72, 'Barents Sea'], [-20, 70, 'Norwegian Sea'], [150, 55, 'Okhotsk'], [-170, 60, 'Bering Sea']];
 const seaCount = {};
 for (const p of P) {
   if (!p.px) continue;
@@ -424,7 +424,7 @@ if (REFL && fs.existsSync(REF_OWN) && process.env.NO_REF !== '1') {
   ro.legend.forEach((d, k) => {
     let n = ALIAS[d.name] ? byTag[ALIAS[d.name]] : exact.get(d.name) || byNorm.get(norm(d.name));
     if (n && used.has(n[0])) n = null;
-    if (n) { used.add(n[0]); legendTag[k] = n[0]; NATS.push([n[0], n[1], n[2], n[3], n[4], [], { ...(n[6] || {}), color: hex(d.rgb) }]); }
+    if (n) { used.add(n[0]); legendTag[k] = n[0]; NATS.push([n[0], ['Munich', 'Wolgast'].includes(d.name) ? d.name : n[1], n[2], n[3], n[4], [], { ...(n[6] || {}), color: hex(d.rgb) }]); } // Bavaria and Pomerania start divided: their heirs keep the tags until they reunite
     else { const t = mkTag(d.name); used.add(t); legendTag[k] = t; NATS.push([t, d.name, null, null, 0, [], { color: hex(d.rgb) }]); }
   });
   for (const id of landIds) { const k = ro.owner[refOf[id]]; if (k !== undefined) owner[id] = legendTag[k]; }
@@ -565,6 +565,56 @@ for (const p of P) { if (p.kind !== 'land' && p.kind !== 'sea') continue; let bi
   console.log('border lines', edges.length, (fs.statSync(path.join(OUT, 'borders.json')).size / 1e6).toFixed(2), 'MB');
 }
 
+// ---------- 8c. straits between seas ----------
+// The reference map closes some straits (Gibraltar, the Bosporus, the Danish straits). Join every enclosed sea
+// to its nearest neighbour sea if they are close, so fleets can sail between them. True lakes stay apart.
+{
+  const seaIds = P.filter(p => p.kind === 'sea' && p.px).map(p => p.id);
+  const isLake = p => (p.lon > 46 && p.lon < 56 && p.lat > 36 && p.lat < 48) || (p.lon > -93 && p.lon < -75 && p.lat > 41 && p.lat < 50) || (p.lon > 72 && p.lon < 80 && p.lat > 43 && p.lat < 48);
+  const dkm = (a, b) => { const c = Math.cos((a.lat + b.lat) / 2 * Math.PI / 180); return Math.hypot((a.lon - b.lon) * c, a.lat - b.lat) * 111; };
+  for (let round = 0; round < 12; round++) {
+    const comp = new Map(); let c = 0;
+    for (const id of seaIds) { if (comp.has(id)) continue; const q = [id]; comp.set(id, c); while (q.length) { const x = q.pop(); for (const j of P[x].adj) if (P[j]?.kind === 'sea' && !comp.has(j)) { comp.set(j, c); q.push(j); } } c++; }
+    if (c <= 1) break;
+    const size = new Map(); for (const [, k] of comp) size.set(k, (size.get(k) || 0) + 1);
+    const main = [...size].sort((a, b) => b[1] - a[1])[0][0];
+    let joined = 0;
+    for (let k = 0; k < c; k++) {
+      if (k === main) continue; const mem = seaIds.filter(id => comp.get(id) === k); if (mem.every(id => isLake(P[id]))) continue;
+      let best = null, bd = 1e9; const suez = (a, b) => { const red = q => q.lon > 31 && q.lon < 45 && q.lat < 30.5 && q.lat > 11; return (red(a) && b.lat > 30.5) || (red(b) && a.lat > 30.5); };
+      for (const a of mem) for (const b of seaIds) if (comp.get(b) !== k && !isLake(P[b]) && !suez(P[a], P[b])) { const d = dkm(P[a], P[b]); if (d < bd) { bd = d; best = [a, b]; } }
+      if (best && bd < 1100) { P[best[0]].adj.add(best[1]); P[best[1]].adj.add(best[0]); joined++; console.log(`strait: ${P[best[0]].name} <-> ${P[best[1]].name} (${bd.toFixed(0)} km)`); }
+    }
+    if (!joined) break;
+  }
+}
+
+// ---------- 8d. states (EU4-style areas: 3-6 neighbouring provinces) ----------
+const stateOf = new Int32Array(N).fill(-1), stateNames = [];
+{
+  const land = P.filter(p => p.kind === 'land' && p.px);
+  const target = p => (p.areaKm2 > 60000 ? 3 : p.areaKm2 > 25000 ? 4 : 5);
+  // seeds in a fixed order (north-west to south-east) so builds are stable
+  const order = land.slice().sort((a, b) => (Math.round(b.lat / 4) - Math.round(a.lat / 4)) || (a.lon - b.lon));
+  for (const seed of order) {
+    if (stateOf[seed.id] >= 0) continue;
+    const k = stateNames.length, mem = [seed.id]; stateOf[seed.id] = k;
+    const want = target(seed);
+    while (mem.length < want) {
+      let best = null, bd = 1e9;
+      for (const m of mem) for (const j of P[m].adj) { const q = P[j]; if (!q || q.kind !== 'land' || stateOf[j] >= 0 || P[j].straits?.includes(m)) continue; const d = (q.lon - seed.lon) ** 2 + (q.lat - seed.lat) ** 2; if (d < bd) { bd = d; best = j; } }
+      if (best == null) break; stateOf[best] = k; mem.push(best);
+    }
+    // name after the most developed province
+    const top = mem.slice().sort((a, b) => (P[b].dev || [0]).reduce((x, y) => x + y, 0) - (P[a].dev || [0]).reduce((x, y) => x + y, 0))[0];
+    stateNames.push(P[top].name);
+  }
+  // fold single-province states into a neighbour state when possible
+  const cnt = new Map(); for (const p of land) cnt.set(stateOf[p.id], (cnt.get(stateOf[p.id]) || 0) + 1);
+  for (const p of land) { if (cnt.get(stateOf[p.id]) !== 1) continue; const nb = [...p.adj].find(j => P[j]?.kind === 'land' && stateOf[j] >= 0 && stateOf[j] !== stateOf[p.id] && cnt.get(stateOf[j]) < 7); if (nb != null) { cnt.set(stateOf[p.id], 0); stateOf[p.id] = stateOf[nb]; cnt.set(stateOf[nb], cnt.get(stateOf[nb]) + 1); } }
+  console.log('states', new Set(land.map(p => stateOf[p.id])).size);
+}
+
 // ---------- 9. write outputs ----------
 const png = new PNG({ width: W, height: H });
 for (let i = 0; i < W * H; i++) { const l = labels[i]; png.data[i * 4] = l & 255; png.data[i * 4 + 1] = l >> 8; png.data[i * 4 + 2] = 0; png.data[i * 4 + 3] = 255; }
@@ -590,7 +640,7 @@ fs.writeFileSync(path.join(OUT, 'provinces.png'), PNG.sync.write(png, { colorTyp
 }
 const provinces = P.slice(1).map(p => {
   const o = { id: p.id, name: p.name, k: p.kind[0], c: [Math.round(p.cx), Math.round(p.cy)], ll: [+p.lon.toFixed(2), +p.lat.toFixed(2)], adj: [...p.adj].filter(a => a > 0).sort((a, b) => a - b), area: Math.round(p.areaKm2) };
-  if (p.kind === 'land') Object.assign(o, { t: p.terrain, g: p.good, r: p.religion, d: p.dev, own: owner[p.id] || null, coast: p.coast || undefined, node: p.node, nat: p.natives, st: p.straits });
+  if (p.kind === 'land') Object.assign(o, { t: p.terrain, g: p.good, r: p.religion, d: p.dev, own: owner[p.id] || null, coast: p.coast || undefined, node: p.node, nat: p.natives, st: p.straits, sa: stateOf[p.id] });
   if (p.kind === 'sea') o.node = p.node;
   return o;
 });
@@ -600,7 +650,7 @@ const nations = NATS.map(([tag, name, lon, lat, reach, extras = [], o = {}]) => 
   const color = o.color || `hsl(${hash % 360},${45 + hash % 30}%,${42 + (hash >> 3) % 22}%)`;
   return { tag, name, capital: capitals[tag], color, rel: o.rel || P[capitals[tag]].religion, tech: o.tech, gov: o.gov || 'monarchy', subjectOf: o.subjectOf, union: o.union, hre: !!o.hre || undefined, elector: o.elector, emperor: o.emperor, ruler: o.ruler, rn: o.rn };
 }).filter(Boolean);
-const world = { version: 2, rivers: riverLines, lakes: lakeLines, width: W, height: H, latTop: LAT_TOP, latBot: LAT_BOT, landCount: LANDN, prices: PRICES, nodes: NODES.map(n => ({ id: n[0], ll: [n[1], n[2]], out: n[3].map(o => nodeIdx[o]) })), nations, provinces };
+const world = { version: 2, stateNames, rivers: riverLines, lakes: lakeLines, width: W, height: H, latTop: LAT_TOP, latBot: LAT_BOT, landCount: LANDN, prices: PRICES, nodes: NODES.map(n => ({ id: n[0], ll: [n[1], n[2]], out: n[3].map(o => nodeIdx[o]) })), nations, provinces };
 fs.writeFileSync(path.join(OUT, 'world.json'), JSON.stringify(world));
 const owned = landIds.filter(i => owner[i]).length;
 console.log(`land ${landIds.length}, owned ${owned}, waste ${P.filter(p => p.kind === 'waste').length}, sea ${P.filter(p => p.kind === 'sea').length}`);
