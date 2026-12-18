@@ -132,7 +132,15 @@ Peace cost of a province = the larger of its share of the loser's development ×
   estate sulks and revokes one when it grows too strong, sends missionaries, hires generals for big stacks and
   mercenaries when manpower runs dry in a war.
 
-## 7. Roadmap
+## 7. Empire, Church, Mandate, rebels, decisions
+
+* **HRE** (`engine/realms.js`): imperial authority +0.12/month plus a little per member, −0.15 for every war between members, −0.1 if the Emperor is not Catholic. Reforms cost 50 and stack modifiers on members and the Emperor; the 4th bans wars between members, the 6th ends elections, the 7th vassalises every member.
+* **Papacy**: Catholic realms gain influence each month (more for large, prestigious realms and the Papal States); the leader each New Year is Papal controller. 50 ducats buys 10 influence; 100 influence excommunicates a Catholic ruler for 10 years (−40 opinion from Catholics, stability costs +50%).
+* **Mandate of Heaven**: 0–100; good effects above 50, unrest below. Rises with stability and peace, falls with war, loans, war exhaustion and occupied provinces. A realm that owns 60% of the Beijing region while the Emperor holds under 30% takes it.
+* **Rebels**: on spawning, a revolt is separatist (land conquered in the last 40 years, for its old realm), pretender (monarchies, or negative stability) or peasant. Pretenders/peasants win if they hold the capital or a third of the realm's development for six months; separatist provinces held for a year join the restored realm.
+* **Decisions** (`data/decisions.js`): requirements are listed with ✓/✗ in the Decisions window; the AI checks every third month and takes formable nations when it qualifies.
+
+## 8. Roadmap
 1. Naval units and combat (transports are abstracted now).
 2. A visual mission-tree view and more trees (Venice, Burgundy, the Mamluks, Japan, the Bahmanis…).
 3. Hand-tuned 1444 borders and province names for Europe and the Middle East.
