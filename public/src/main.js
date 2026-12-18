@@ -1,18 +1,19 @@
 // Browser entry: loads data, runs the loop, wires input and panels.
 import { createState } from './engine/state.js';
-import { initGame, tick, act, serialize, deserialize } from './engine/sim.js';
+import { initGame, tick, act, serialize, deserialize, coreCost } from './engine/sim.js';
 import { devOf, provsOf, atWarWith, warsOf, opinion, alive, mod } from './engine/core.js';
 import { techCost, devCost, BUILDINGS, buildingCost, canBuild, forceLimit, regimentsOf, colonistsOf, coloniesActive, advisorPrice } from './engine/economy.js';
 import { warScore, buildDemand, casusBelli, hasTruce, peaceOptions, peaceAcceptance, aePreview } from './engine/diplomacy.js';
-import { menOf, unitStats, supplyLimit } from './engine/military.js';
+import { menOf, unitStats, supplyLimit, fortLevel } from './engine/military.js';
 import { SHIPS, fleetsOf, shipCount, navalForceLimit, navalUpkeep, transportCap } from './engine/navy.js';
-import { tradeView, maxMerchants, instPresence, embraceCost, INSTITUTIONS } from './engine/economy.js';
+import { tradeView, maxMerchants, instPresence, embraceCost, INSTITUTIONS, loanRate } from './engine/economy.js';
 import { treeOf, goalMet, goalChecks, rewardLines } from './engine/missions.js';
 import { fmtDate } from './engine/util.js';
 import { MapView } from './ui/map.js';
 import { CONFIG } from './data/config.js';
 import { describePopup, fxText } from './engine/preview.js';
-import { IDEA_GROUPS, ideaCost, POLICIES, MAX_POLICIES } from './data/ideagroups.js';
+import { IDEA_GROUPS, ideaCost, POLICIES, MAX_POLICIES, groupAllowed, QUICK_PICKS } from './data/ideagroups.js';
+import * as LG from './engine/lategame.js';
 import { nationalIdeasFor } from './data/ideas.js';
 import { ideaSlots, ideasTaken, nationalUnlocked, policiesAvailable, ESTATES, mercCost } from './engine/statecraft.js';
 import { HRE_REFORMS, hreMembers, emperorOf, hreNextReform, daimyos } from './engine/realms.js';
@@ -42,7 +43,7 @@ async function boot() {
   $('#observe').onclick = () => start(null);
   $('#loadBtn').onclick = () => $('#loadFile').click();
   $('#loadFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; S = deserialize(await f.text()); map.setState(S); begin(); };
-  window.gsg = { get S() { return S; }, get map() { return map; } }; // handy in the browser console
+  window.gsg = { get S() { return S; }, get map() { return map; }, selectProvince: id => selectProvince(id) }; // handy in the browser console
   input(); draggable($('.letter'), $('.letter .grip')); draggable($('#tree'), $('#tree .grip'));
   for (const w of ['ideas', 'estates', 'decisions', 'world', 'peace']) { draggable($('#' + w), $(`#${w} .grip`)); $(`#${w} .x`).onclick = () => { $('#' + w).hidden = true; }; $(`#${w}Body`).onclick = onPanelClick; }
   $('#tree .x').onclick = () => { $('#tree').hidden = true; $('#mtip').hidden = true; treeTipId = null; };
@@ -151,7 +152,7 @@ function hover(e) {
     if (p && p.k === 'l') {
       const o = S.nations[p.own];
       const ov = o?.subjectOf && S.nations[o.subjectOf];
-      html = `<b>${esc(p.name)}</b><br>${o ? `${flagSVG(o, 16)} ${esc(o.name)}` : 'Uncolonised'}${ov ? `<br><span class="pill ${o.subjectType}">${o.subjectType === 'union' ? 'Personal union under' : 'Vassal of'}</span> ${esc(ov.name)}` : ''}${p.ctrl && p.ctrl !== p.own ? ` (occupied by ${esc(S.nations[p.ctrl]?.name || 'rebels')})` : ''}<br>Development ${devOf(p)} · ${p.t} · ${p.g.replace('_', ' ')}`;
+      html = `<b>${esc(p.name)}</b><br>${o ? `${flagSVG(o, 16)} ${esc(o.name)}` : 'Uncolonised'}${ov ? `<br><span class="pill ${o.subjectType}">${o.subjectType === 'union' ? 'Personal union under' : 'Vassal of'}</span> ${esc(ov.name)}` : ''}${p.ctrl && p.ctrl !== p.own ? ` (occupied by ${esc(S.nations[p.ctrl]?.name || 'rebels')})` : ''}<br>Development ${devOf(p)} · ${p.t} · ${p.g.replace('_', ' ')}${p.sa != null && p.sa >= 0 ? `<br>State: ${esc(stateName(S, p.sa))}${o && isTerritory(S, p) ? ' (territory)' : ''}` : ''}`;
       if (map.armySel && S.armies[map.armySel]?.owner === S.player) html += `<br><i>Right-click to march here (shift: add a waypoint)</i><br>Supply limit here: ${supplyLimit(S, p, S.player)} regiments`;
     } else if (p && p.k === 'w') html = `<b>${esc(p.name)}</b><br>Wasteland, impassable`;
     else if (p && p.k === 's') html = `<b>${esc(p.name)}</b>`;
@@ -174,7 +175,7 @@ function click(e) {
   if (p.own && p.own !== S.player) { selNation = p.own; if (tab === 'diplomacy') render(true); }
 }
 const WINDOW_TABS = { ideas: () => { $('#ideas').hidden = false; renderIdeas(true); }, estates: () => { $('#estates').hidden = false; renderEstates(true); }, decisions: () => { $('#decisions').hidden = false; renderDecisions(true); }, missions: () => openTree() };
-const TAB_TITLES = { court: 'Court and Government', economy: 'Economy', trade: 'Trade', tech: 'Technology and Institutions', diplomacy: 'Diplomacy', subjects: 'Subjects', military: 'Army', navy: 'Navy', ledger: 'Ledger', log: 'History Log' };
+const TAB_TITLES = { unrest: 'Unrest and Expansion', court: 'Court and Government', economy: 'Economy', trade: 'Trade', tech: 'Technology and Institutions', diplomacy: 'Diplomacy', subjects: 'Subjects', military: 'Army', navy: 'Navy', ledger: 'Ledger', log: 'History Log' };
 function openTab(t) { if (WINDOW_TABS[t]) { WINDOW_TABS[t](); return; } tab = t; $('#side').hidden = false; $('#panelTitle').textContent = TAB_TITLES[t] || t; selectProvince(null, true); syncTabs(); }
 function closeSide() { $('#side').hidden = true; tab = null; syncTabs(); }
 function syncTabs() { for (const x of document.querySelectorAll('#menubar button')) x.classList.toggle('on', x.dataset.tab === tab && !$('#side').hidden); render(true); }
@@ -203,8 +204,20 @@ function onPanelClick(e) {
     case 'mergeFleets': err = act.mergeFleets(S, A[0]); break;
     case 'scuttle': if (confirm('Scuttle this fleet?')) { err = act.scuttle(S, A[0]); map.fleetSel = null; } break;
     case 'ship': err = act.buildShip(S, selProv, A[0], A[1] || 1); break;
+    case 'reduceInflation': err = act.reduceInflation(S); break;
+    case 'mercantilism': err = act.mercantilism(S); break;
+    case 'seizeLand': err = act.seizeLand(S); break;
+    case 'grantLand': err = act.grantLand(S, A[0]); break;
+    case 'goldenEra': err = act.goldenEra(S); break;
     case 'takeLoan': err = act.takeLoan(S); break;
     case 'makeState': err = act.makeState(S, A[0]); break;
+    case 'coreP': err = act.core(S, A[0]); break;
+    case 'assault': err = act.assault(S, A[0]); break;
+    case 'barrage': err = act.barrage(S, A[0]); break;
+    case 'mothball': err = act.mothball(S, A[0]); break;
+    case 'suppress': err = act.suppress(S, A[0]); break;
+    case 'coreHere': err = act.core(S, selProv); break;
+    case 'suppressHere': err = act.suppress(S, selProv); break;
     case 'revokeState': err = act.revokeState(S, A[0]); break;
     case 'peaceWin': openPeace(A[0]); return;
     case 'pTog': { const k = String(A[0]) + (A.length > 1 ? ':' + A.slice(1).join(':') : ''); peace.sel.has(k) ? peace.sel.delete(k) : peace.sel.add(k); renderPeace(); return; }
@@ -304,6 +317,7 @@ function renderAlerts(me) {
   const out = [];
   const ready = treeOf(me).filter(m => me.mOpen.includes(m.id) && goalMet(S, me, m));
   if (ready.length) out.push(['good', `Mission ready: ${ready[0].title}${ready.length > 1 ? ` (+${ready.length - 1})` : ''}`, 'tree:']);
+  { const unc = provsOf(S, me.tag).filter(id => !S.provinces[id].cores.includes(me.tag) && !S.provinces[id].coreProgress).length; if (unc) out.push(['', `${unc} province${unc > 1 ? 's' : ''} not yet cored`, 'tab:unrest']); }
   const dec = decisionState(S, me).filter(x => x.ok); if (dec.length) out.push(['good', `Decision available: ${dec[0].d.name}`, 'decisions:']);
   if (me.emperor && S.hre && S.hre.ia >= 50 && hreNextReform(S)) out.push(['good', `Imperial reform ready: ${hreNextReform(S).name}`, 'world:']);
   const techs = ['adm', 'dip', 'mil'].filter(c => me.pts[c] >= techCost(S, me, c));
@@ -397,15 +411,22 @@ function renderProvince() {
   let h = `<button class="x" data-act="close" aria-label="Close">×</button><h3>${esc(p.name)}</h3>`;
   if (p.k === 'w') { el.innerHTML = h + `<div class="sub">Wasteland. Impassable.</div>`; return; }
   h += `<div class="sub">${own ? `<a data-act="nation:${p.own}" style="cursor:pointer;color:${own.color}">${esc(own.name)}</a>` : `Uncolonised${p.nat ? `, ${p.nat.toLocaleString()} natives` : ''}`}${p.ctrl && p.ctrl !== p.own ? `, occupied by ${esc(S.nations[p.ctrl]?.name || 'rebels')}` : ''}</div>`;
-  h += row('Development', `${p.d[0]} / ${p.d[1]} / ${p.d[2]} (${devOf(p)})`) + row('Terrain', p.t) + row('Trade good', `${p.g.replace('_', ' ')} (${(S.prices[p.g] || 0).toFixed(1)})`) + row('Trade node', S.nodes[p.node].id.replace('_', ' ')) + row('Religion', p.r) + row('Fort', p.fort + (p.bld.fort ? 1 : 0));
+  h += row('Development', `${p.d[0]} / ${p.d[1]} / ${p.d[2]} (${devOf(p)})`) + row('Terrain', p.t) + row('Trade good', `${p.g.replace('_', ' ')} (${(S.prices[p.g] || 0).toFixed(1)})`) + row('Trade node', S.nodes[p.node].id.replace('_', ' ')) + row('Religion', p.r);
   if (p.unrest > 0 && own) h += row('Unrest', p.unrest.toFixed(1));
   if (p.cores.length) h += row('Cores', p.cores.map(t => S.nations[t]?.name || t).join(', '));
   if (p.claims.length) h += row('Claims', p.claims.map(t => S.nations[t]?.name || t).join(', '));
   if (p.coreProgress) h += row('Coring', `${Math.round(p.coreProgress.months / 36 * 100)}%`);
   if (p.colony) h += row('Colony', `${Math.round(p.colony.settlers)} / 1000 settlers`);
+  if (mine && !p.cores.includes(me.tag)) h += row('Core', p.coreProgress ? `coring ${Math.round(p.coreProgress.months / (CONFIG.economy.coreYears * 12) * 100)}%` : `<button data-act="coreHere">Create core (${coreCost(S, me, p)} ADM)</button>`);
+  if (mine && p.unrest >= 1 && !((p.suppressUntil || 0) > S.day)) h += row('Unrest', `${p.unrest.toFixed(1)} <button data-act="suppressHere">Suppress (${Math.round(10 + p.unrest * 6)} MIL)</button>`);
   if (p.sa != null && p.sa >= 0) h += row('State', `${esc(stateName(S, p.sa))}${own ? (isTerritory(S, p) ? ' <span class="pill">territory: half income</span>' : ' <span class="pill">state</span>') : ''}${mine && isTerritory(S, p) ? ` <button data-act="makeState:${p.sa}">Make state (${stateCost(S, me, p.sa)} ADM)</button>` : ''}`);
-  { const lv = (p.fort || 0) + (p.bld?.fort ? 1 : 0); if (lv) h += row('Fort', `level ${lv}${lv ? ' — enemies cannot march past it without taking it (zone of control)' : ''}`); }
-  if (p.siege) h += row('Siege', `${S.nations[p.siege.by]?.name || 'Rebels'} besieging · ${p.siege.days} days · progress ${p.siege.progress || 0}${p.coast ? ' · ports can be blockaded by fleets' : ''}`);
+  if (p.coal) h += row('Coal', 'coal seams — a furnace can be built once Industrialization is embraced');
+  { const lv = fortLevel(S, p); const nm = lv >= 8 ? 'Fortress' : lv >= 6 ? 'Star Fort' : lv >= 4 ? 'Bastion' : lv >= 2 ? 'Castle' : 'Capital walls';
+    if (lv || p.mothball) h += row('Fort', p.mothball ? 'mothballed (half upkeep, no defence)' : `${nm}, level ${lv}${lv >= 2 ? ' — zone of control: enemies cannot march past it' : ' — no zone of control'}`);
+    if (p.own === S.player && p.bld?.fort && !S.nations[S.player].atWar) h += `<button class="btn" data-act="mothball:${p.id}">${p.mothball ? 'Restore fort' : 'Mothball fort'}</button>`; }
+  if (p.siege) { const sg = p.siege; h += row('Siege', `${S.nations[sg.by]?.name || 'Rebels'} · day ${sg.days} · status +${sg.status || 0} · breach ${sg.breach || 0}${sg.last ? ` · last roll ${sg.last.die} (total ${sg.last.total}, ${sg.last.what})` : ''}`);
+    h += `<div class="note">Every phase: 1d14 + status + general siege + artillery (max +5) − fort level${p.coast ? ' − 2 unless blockaded' : ''}. 12–13 shortage, 14+ breach, 20+ surrender.</div>`;
+    if (sg.by === S.player) h += `<button class="btn" data-act="assault:${p.id}" ${sg.breach ? '' : 'disabled'}>Assault</button> <button class="btn" data-act="barrage:${p.id}">Barrage (50 mil)</button>`; }
   if (mine) {
     const c = devCost(p);
     h += `<div class="section"><h4>Develop (${c} points)</h4><div class="btns"><button data-act="dev:0" title="Spend ${c} Administrative power: +1 tax development (+${CONFIG.economy.taxPerDev} ducats a year)">Tax</button><button data-act="dev:1" title="Spend ${c} Diplomatic power: +1 production development (more goods, more trade value)">Production</button><button data-act="dev:2" title="Spend ${c} Military power: +1 manpower development (+${CONFIG.economy.manpowerPerDev} max manpower)">Manpower</button></div></div>`;
@@ -437,6 +458,12 @@ function renderTab() {
     h += sect(`Stability ${me.stab}`, `${KV([['Prestige', Math.round(me.prestige)], ['War exhaustion', me.warExhaustion.toFixed(1), me.warExhaustion > 5 ? 'neg' : ''], ['Power projection', Math.round(me.powerProjection || 0)]])}<div class="btns"><button data-act="stab">Raise stability (${Math.round((100 + 20 * Math.max(0, me.stab)) * (1 + mod(me, 'stabCost')))} ADM)</button></div>`);
     h += sect('Advisors', `${['adm', 'dip', 'mil'].map(c => `<div class="row"><span>${{ adm: 'Administrative', dip: 'Diplomatic', mil: 'Military' }[c]} advisor, level ${me.adv?.[c] || 0}</span><span><button data-act="adv:${c}:-1">−</button> <button data-act="adv:${c}:1">+</button></span></div>`).join('')}<div class="note">Each level adds 1 power a month. Level 3 costs ${advisorPrice(S, 3).toFixed(1)} ducats a month.</div>`);
     h += sect('Monarch power', KV([['Administrative', Math.floor(me.pts.adm)], ['Diplomatic', Math.floor(me.pts.dip)], ['Military', Math.floor(me.pts.mil)]]));
+    { const age = LG.ageOf(S.date.y), done = me.objectives?.[age.id] || [];
+      h += sect(`${age.name} (${age.from}–${age.to > 1821 ? 1821 : age.to})`, `${LG.OBJECTIVES[age.id].map(([id, txt]) => `<div class="row"><span>${done.includes(id) ? '✔' : '○'} ${esc(txt)}</span></div>`).join('')}
+        <p class="note">Complete 3 objectives of any age to start your one golden era: 50 years of +10% morale, −10% power costs and +10% goods.</p>
+        ${me.goldenEraUsed ? `<p class="note">${(me.goldenUntil || 0) > S.date.y ? `Golden era until ${me.goldenUntil}` : 'Our golden era has passed.'}</p>` : `<button data-act="goldenEra" ${LG.canGoldenEra(S, me) ? '' : 'disabled'}>Start the golden era</button>`}
+        ${S.hegemons && Object.keys(S.hegemons).length ? `<p class="note">Hegemons: ${Object.entries(S.hegemons).map(([k, t]) => `${k} — ${esc(S.nations[t]?.name || t)}`).join(', ')}</p>` : ''}
+        ${me.revProgress > 5 ? `<p class="note neg">Revolutionary fervour: ${Math.round(me.revProgress)}/100</p>` : ''}`); }
     h += sect('Modifiers', me.mods.map(m => `<div class="row"><span>${esc(m.name)}</span><span class="note">${fxText(m.fx).map(x => esc(x.text)).join(', ')}</span></div>`).join('') || '<span class="note">None.</span>');
     h += `<div class="section"><button data-act="save">Download save</button></div>`;
   }
@@ -447,7 +474,23 @@ function renderTab() {
     h += sect('Force limits', `${KV([['Regiments', `${regs} / ${fl}`, regs > fl ? 'neg' : ''], ['Ships', `${Object.values(shipCount(S, me.tag)).reduce((a, b) => a + b, 0)} / ${navalForceLimit(S, me)}`]])}${regs > fl ? `<p class="note neg">Over the land force limit by ${Math.round((regs / fl - 1) * 100)}%: upkeep ×${(1 + 3 * (regs - fl) / fl).toFixed(1)}, slower manpower recovery and rising inflation.</p>` : '<p class="note">Going over the force limit multiplies upkeep (every 10% over costs 30% more), slows manpower recovery and raises inflation.</p>'}`);
     { const os = ownedStates(S, me), lim = stateLimit(S, me);
       h += sect(`States ${me.states?.length || 0}/${lim}`, `<p class="note">Land in our states pays full taxes and manpower; territories outside them yield half but are calmer. Make a state from a province in it (costs administrative power; needs a core).</p><table class="tbl">${os.slice(0, 30).map(e => `<tr><td>${esc(stateName(S, e.k))}</td><td>${e.provs.length} prov · ${e.dev} dev</td><td>${me.states?.includes(e.k) ? `<span class="pill">state</span> <button data-act="revokeState:${e.k}">×</button>` : `<button data-act="makeState:${e.k}" ${e.cored ? '' : 'disabled title="Needs a core"'}>Make state (${stateCost(S, me, e.k)})</button>`}</td></tr>`).join('')}</table>`); }
-    h += sect('Loans and inflation', `${KV([['Treasury', Math.round(me.treasury)], ['Loans', `${me.loans.length} (${me.loans.reduce((s, l) => s + l.amt, 0)} ducats)`, me.loans.length ? 'neg' : ''], ['Inflation', (me.inflation * 100).toFixed(1) + '%', me.inflation > 0.05 ? 'neg' : '']])}<div class="btns"><button data-act="takeLoan" title="Borrow about five months of income at ${((CONFIG.economy.loanInterest + mod(me, 'interest')) * 100).toFixed(0)}% a year. Ten loans means bankruptcy.">Take a loan</button><button data-act="repayLoan" ${me.loans.length ? '' : 'disabled'}>Repay a loan${me.loans[0] ? ` (${me.loans[0].amt})` : ''}</button></div>`);
+    { const cheap = me.loans.filter(l => l.burgher).length, burg = me.estates?.burghers?.priv.includes('burgher_loans');
+    h += sect('Loans and inflation', `${KV([['Treasury', Math.round(me.treasury)], ['Loans', `${me.loans.length} (${me.loans.reduce((s, l) => s + l.amt, 0)} ducats)`, me.loans.length ? 'neg' : ''], ['Interest', `${(loanRate(me) * 100).toFixed(1)}%${burg ? ` · burgher loans at 1%: ${5 - cheap} left` : ''}`], ['Inflation', (me.inflation * 100).toFixed(1) + '%', me.inflation > 0.05 ? 'neg' : ''], ...((me.bankruptUntil || 0) > S.day ? [['Bankrupt', `${Math.ceil((me.bankruptUntil - S.day) / 365)} years left`, 'neg']] : [])])}<div class="btns"><button data-act="takeLoan" title="Borrow about five months of income. Ten loans, or interest above income, means bankruptcy: 5 years of −50% morale, no manpower recovery, stability −3 and lost monarch power.">Take a loan</button><button data-act="repayLoan" ${me.loans.length ? '' : 'disabled'}>Repay a loan${me.loans[0] ? ` (${me.loans[0].amt})` : ''}</button><button data-act="reduceInflation" ${me.inflation > 0 && me.pts.adm >= 75 ? '' : 'disabled'} title="Spend 75 administrative power to cut inflation by 2%">Reduce inflation (75 adm)</button></div>`); }
+    { const gc = me.gov_cap || { cap: LG.govCap(S, me), used: LG.govUsed(S, me) }, cl = LG.crownland(me), abs = Math.round(me.absolutism || 0), mx = Math.round(LG.maxAbsolutism(S, me));
+    h += sect('Government', `${KV([['Governing capacity', `${gc.used} / ${gc.cap}`, gc.used > gc.cap ? 'neg' : ''], ['Crownland', `${cl}%`, cl < 20 ? 'neg' : cl > 50 ? 'pos' : ''], ['Absolutism', LG.absolutismOpen(S) ? `${abs} / ${mx}` : 'from 1620'], ['Mercantilism', `${me.mercantilism ?? 10}%`]])}
+      <div class="note">States use governing capacity at full development, territories at 25%; courthouses (−25%) and town halls (−50%) lower it. Going over raises core cost, AE, advisor and stability costs. Below 20% crownland: −10% tax and unrest; above 50%: bonuses and higher maximum absolutism. Each point of mercantilism adds 0.5% provincial trade power.</div>
+      <div class="btns"><button data-act="seizeLand" title="Take a fifth of every estate's land (loyalty −15, once every 5 years)">Seize land</button><button data-act="mercantilism" ${me.pts.dip >= 50 ? '' : 'disabled'}>Promote mercantilism (50 dip)</button></div>`); }
+  }
+  if (tab === 'unrest') {
+    const mine = provsOf(S, me.tag).map(id => S.provinces[id]);
+    const rebels = Object.values(S.armies).filter(a => a.owner === 'REB:' + me.tag);
+    const held = mine.filter(p => typeof p.ctrl === 'string' && p.ctrl.startsWith('REB'));
+    h += sect('Realm', KV([['Stability', me.stab, me.stab < 0 ? 'neg' : ''], ['Overextension', Math.round(me.overextension || 0) + '%', (me.overextension || 0) > 50 ? 'neg' : ''], ['War exhaustion', me.warExhaustion.toFixed(1), me.warExhaustion > 5 ? 'neg' : ''], ['Rebel armies', `${rebels.length} (${Math.round(rebels.reduce((s, a) => s + menOf(a), 0) / 1000)}k men)`, rebels.length ? 'neg' : ''], ['Provinces held by rebels', held.length, held.length ? 'neg' : '']]) + '<p class="note">Unrest above 5 can spark a revolt. Pretenders who hold our capital and a quarter of the realm for a year, or half of it for six months, depose our ruler; separatists who hold recently conquered land for a year restore their old realm. Overextension (uncored land) raises unrest everywhere.</p>');
+    const restless = mine.filter(p => p.unrest > 0.5).sort((a, b) => b.unrest - a.unrest).slice(0, 30);
+    h += sect('Unrest', restless.length ? `<table class="tbl"><tr><th>Province</th><th>Unrest</th><th>Revolt risk</th><th></th></tr>${restless.map(p => { const why = [!p.cores.includes(me.tag) && 'not a core', p.r !== me.rel && `${p.r} faith`, isTerritory(S, p) ? null : null, (p.suppressUntil || 0) > S.day && 'suppressed'].filter(Boolean).join(', ');
+      return `<tr><td class="click" data-act="goto:${p.id}">${esc(p.name)}<br><span class="note">${why}</span></td><td class="${p.unrest >= 5 ? 'neg' : ''}">${p.unrest.toFixed(1)}</td><td>${p.unrest >= 5 ? ((p.unrest - 4) * 0.4).toFixed(1) + '%/mo' : '—'}</td><td>${(p.suppressUntil || 0) > S.day ? '' : `<button data-act="suppress:${p.id}" title="Send troops: unrest −5 for two years">Suppress (${Math.round(10 + p.unrest * 6)} MIL)</button>`}${p.r !== me.rel ? `<button data-act="goto:${p.id}">Missionary…</button>` : ''}</td></tr>`; }).join('')}</table>` : '<span class="note">The realm is calm.</span>');
+    const uncored = mine.filter(p => !p.cores.includes(me.tag)).sort((a, b) => devOf(b) - devOf(a));
+    h += sect(`Uncored provinces (${uncored.length})`, uncored.length ? `<p class="note">Newly won land must be cored before it is truly ours: until then it adds overextension, unrest and pays less. Coring costs administrative power and takes ${CONFIG.economy.coreYears} years.</p><table class="tbl">${uncored.slice(0, 40).map(p => `<tr><td class="click" data-act="goto:${p.id}">${esc(p.name)} <span class="note">${devOf(p)} dev</span></td><td>${p.coreProgress ? `coring ${Math.round(p.coreProgress.months / (CONFIG.economy.coreYears * 12) * 100)}%` : `<button data-act="coreP:${p.id}">Core (${coreCost(S, me, p)} ADM)</button>`}</td></tr>`).join('')}</table>` : '<span class="note">Every province is a core.</span>');
   }
   if (tab === 'trade') {
     const tv = tradeView(S, me), used = Object.keys(me.merch || {}).length;
@@ -564,7 +607,7 @@ function renderIdeas(force) {
   ni.ideas.forEach((i, k) => { h += `<li class="${k < un ? 'on' : ''}">${k < un ? '✓' : '○'} ${esc(i.name)}<small>${fxText(i.fx).map(p => esc(p.text)).join(', ')}${k >= un ? ` · after ${(k + 1) * 3} group ideas` : ''}</small></li>`; });
   h += `</ul><div class="fxl" style="margin-top:6px">Ambition${un >= 7 ? '' : ' (all seven)'}: ${fxHtml(ni.ambition)}</div></div><div>`;
   h += `<p class="note">${slots} of 8 idea slots open (more come with administrative technology). Next idea costs ${cost} power. Every 3 ideas from groups unlocks a national idea.</p><div class="slots">`;
-  const pickable = Object.entries(IDEA_GROUPS).filter(([id]) => !me.ideas.groups.some(g => g.id === id));
+  const pickable = Object.entries(IDEA_GROUPS).filter(([id]) => !me.ideas.groups.some(g => g.id === id) && groupAllowed(me, id));
   for (let k = 0; k < 8; k++) {
     const g = me.ideas.groups[k];
     if (g) { const G = IDEA_GROUPS[g.id];
@@ -574,7 +617,7 @@ function renderIdeas(force) {
     } else if (k < slots) h += `<div class="igroup empty"><div>Empty slot<div class="pickgrid">${pickable.map(([id, G]) => `<button data-act="pickGroup:${id}" title="${esc(G.ideas.map(i => i.name).join(', '))}">${esc(G.name)}</button>`).join('')}</div></div></div>`;
     else h += `<div class="igroup empty locked">Unlocks at administrative technology ${[4, 7, 10, 13, 16, 19, 22, 25][k]}</div>`;
   }
-  h += `</div><h3 style="margin:18px 0 4px">Policies</h3><p class="note">Finishing two idea groups that work together unlocks a policy. Up to ${MAX_POLICIES} per category; each costs 1 power a month.</p><div class="policies">`;
+  h += `</div><h3 style="margin:18px 0 4px">Quick picks</h3><table class="tbl"><tr><th>Goal</th><th>Administrative</th><th>Diplomatic</th><th>Military</th></tr>${QUICK_PICKS.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table><h3 style="margin:18px 0 4px">Policies</h3><p class="note">Finishing two idea groups that work together unlocks a policy. Up to ${MAX_POLICIES} per category; each costs 1 power a month.</p><div class="policies">`;
   const avail = policiesAvailable(me);
   for (const p of POLICIES) { const on = me.ideas.policies.includes(p.id), ok = avail.includes(p);
     h += `<div class="policy ${on ? 'on' : ok ? '' : 'off'}"><b>${esc(p.name)}</b><div class="note">${esc(IDEA_GROUPS[p.a].name)} + ${esc(IDEA_GROUPS[p.b].name)} · ${p.cat.toUpperCase()}</div><div class="fxl">${fxHtml(p.fx)}</div>${ok ? `<button data-act="policy:${p.id}">${on ? 'Abandon' : 'Enact'}</button>` : ''}</div>`; }
@@ -584,12 +627,13 @@ function renderIdeas(force) {
 // ---------------- estates window ----------------
 function renderEstates(force) {
   const me = S?.nations[S.player], el = $('#estatesBody'); if (!me || $('#estates').hidden) return;
-  let h = `<p class="note">Estates above 60 loyalty grant their bonus; below 30 they hurt the realm. Privileges raise loyalty and influence. An estate with more than 80 influence and low loyalty may revolt.</p><div class="estgrid">`;
+  let h = `<p class="note">Estates above 60 loyalty grant their bonus; below 30 they hurt the realm. Privileges raise loyalty and influence. An estate with more than 80 influence and low loyalty may revolt.</p><p class="note">Crownland: <b>${LG.crownland(me)}%</b> — below 20% costs tax and order, above 50% helps absolutism. <button data-act="seizeLand">Seize land</button></p><div class="estgrid">`;
   for (const [k, E] of Object.entries(ESTATES)) { const e = me.estates[k];
     h += `<div class="estate"><h3>${E.name}</h3>Loyalty ${Math.round(e.loyalty)}<div class="bar loy ${e.loyalty < 30 ? 'low' : ''}"><i style="width:${e.loyalty}%"></i></div>Influence ${Math.round(e.influence)}<div class="bar"><i style="width:${e.influence}%"></i></div>`;
     h += `<div class="fxl">Loyal: ${fxHtml(E.good)}</div><div class="fxl" style="margin-bottom:6px">Disloyal: ${fxHtml(E.bad)}</div>`;
-    for (const [id, name, fx, loy, inf] of E.priv) { const on = e.priv.includes(id);
-      h += `<div class="priv"><span>${esc(name)}<br><span class="fxl">${fxHtml(fx)} · loyalty +${loy}, influence +${inf}</span></span><button data-act="${on ? 'revoke' : 'grant'}:${k}:${id}">${on ? 'Revoke' : 'Grant'}</button></div>`; }
+    h += `<div class="fxl">Land: ${e.land ?? LG.ESTATE_LAND[k]}% <button data-act="grantLand:${k}" title="Give 5% crownland: loyalty +10">Grant land</button></div>`;
+    for (const [id, name, fx, loy, inf, land] of E.priv) { const on = e.priv.includes(id);
+      h += `<div class="priv"><span>${esc(name)}<br><span class="fxl">${fxHtml(fx)} · loyalty +${loy}, influence +${inf}${land ? ` · takes ${land}% crownland` : ''}</span></span><button data-act="${on ? 'revoke' : 'grant'}:${k}:${id}">${on ? 'Revoke' : 'Grant'}</button></div>`; }
     h += `<div class="btns" style="margin-top:8px"><button data-act="support:${k}" title="${esc(E.support[1])}. Loyalty −20, once every 10 years.">${esc(E.support[0])}</button></div></div>`;
   }
   h += '</div>';
