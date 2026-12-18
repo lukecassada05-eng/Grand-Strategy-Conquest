@@ -16,8 +16,9 @@ npm run serve        # then open http://localhost:8080
 Any static file server works (`python3 -m http.server -d public 8080` too). Opening `index.html`
 straight from disk won't work, because browsers block `fetch()` on `file://`.
 
-**Controls**: drag to pan, scroll to zoom, click a province or army, right-click to move the selected army.
-Space pauses, 1–5 set the speed, Esc clears the selection.
+**Controls**: drag (with momentum) or WASD/arrow keys to pan; scroll, +/− or double-click to zoom; Home jumps to your capital. Click a province, army or fleet; right-click to move the selected army or fleet (shift + right-click adds a waypoint). Space pauses, 1–5 set the speed, Esc clears the selection.
+
+**Interface**: menus along the top left (Court, Economy, Trade, Technology, Ideas, Diplomacy, Subjects, Military, Navy, Estates, Missions, Decisions, Ledger, Log) open a panel on the left; the province view opens bottom left; the outliner (armies, fleets, wars) sits top right; map modes and the Empire, Papacy and Mandate buttons sit bottom right.
 
 ## Put it on GitHub Pages
 
@@ -33,6 +34,14 @@ Space pauses, 1–5 set the speed, Esc clears the selection.
 | **Map** | 3,436 land provinces, 121 wastelands, 340 sea zones. The map uses the reference province map's own geometry (MapChart, see Credits), like EU4's enlarged Europe and Mediterranean, so every province has exactly the drawn shape. Terrain imagery and rivers are warped onto it. Borders and coasts are smooth vector lines at any zoom. Terrain types come from satellite imagery. |
 | **1444 setup** | Owners and colours of every province come from a 1444 reference map (`tools/reference/owners.png` + `owners_legend.json`, read by `owners.py`): about 640 nations, from England and the Ottomans to the Iroquois tribes, Japanese clans and Holy Roman Empire minors. Without that file the build falls back to hand-drawn 1444 outlines for Europe, the Near East and Russia (`tools/data/realms1444.mjs`): Portugal, Granada, Navarre, Aragon with Roussillon, France with its appanages, English Normandy, Gascony and Calais, Burgundy, the Italian states, the Teutonic and Livonian Orders, Muscovy, Novgorod, the Ottomans and their neighbours. Real 1444 rulers and familiar colours. |
 | **Ideas and policies** | 19 idea groups of 7 ideas each (Administrative, Economic, Expansion, Humanist, Innovative, Religious, Diplomatic, Espionage, Influence, Trade, Exploration, Maritime, Offensive, Defensive, Quality, Quantity, Aristocratic, Plutocratic, Naval), a slot every 3 administrative techs, national ideas for 27 major realms plus regional sets for everyone else (one unlocks per 3 group ideas), and 17 policies unlocked by pairs of finished groups. |
+| **Navies** | Heavy ships, light ships, galleys and transports built in coastal ports; fleets sail the sea zones, fight naval battles, retreat to port, repair, and blockade besieged ports. Armies need transports to cross the sea, and a stronger hostile fleet blocks the crossing. Light ships protect trade. Naval force limit from coastal development. |
+| **Limits** | Land and naval force limits: every 10% over costs 30% more upkeep, slows manpower recovery and raises inflation. Each province feeds a number of regiments set by its development and terrain (supply limit); bigger stacks suffer attrition. |
+| **Economy** | Loans you can take and repay, merchants who steer or collect in trade nodes, institutions you can embrace (cost falls as they spread; each missing one makes technology 10% dearer). |
+| **Peace deals** | An EU4-style negotiation window: pick provinces (with cores, claims and occupation shown), gold, vassalisation, personal unions (from union claims) or releasing nations; see the warscore cost, whether they will accept, and the aggressive expansion each nearby realm will gain. You can also offer concessions when losing. Truces can never be broken. |
+| **States** | 882 states of 3–6 provinces. Land in your states pays full taxes and manpower; territories pay half but are calmer. The number of states grows with administrative technology. States map mode. |
+| **Forts** | Fort icons on the map; enemy forts exert a zone of control (you cannot march past them without taking them); blockades speed up sieges of ports. |
+| **Shogunate** | Every Japanese clan is a daimyo under the Shogun; daimyos keep the peace and pay tribute while his authority is high, fight each other when it is low, and whoever holds Kyoto can take the title. |
+| **Aztec doom** | Doom rises every month; victories, conquests and great sacrifices hold it back; Flower Wars give a reason to fight every Mesoamerican neighbour. |
 | **Holy Roman Empire** | Emperor, seven electors, ~70 member states, imperial authority, seven reforms from the Imperial Diet to the Renewal of the Empire (which vassalises every prince), the Public Peace that bans wars between princes, elections on the Emperor's death. |
 | **Papacy** | Papal influence for Catholic realms, a yearly Papal controller with bonuses, investing in the Curia, excommunication. |
 | **Mandate of Heaven** | The Emperor of China's mandate rises and falls with stability, peace, debt and occupation; whoever takes Beijing from a failing Emperor claims it. |
@@ -48,7 +57,7 @@ Space pauses, 1–5 set the speed, Esc clears the selection.
 | **Diplomacy** | A relations overview (allies, rivals, subjects, marriages, who rivals you, power projection), improve relations, send gifts, insults, support rebels, offer vassalage, royal marriages, guarantees, military access, peaceful annexation of subjects, casus belli, call to arms, warscore (occupation + battles + ticking), peace deals, truces, aggressive expansion, coalitions, alliances, rivals, vassals & personal unions, HRE defence and elections. |
 | **AI** | Every non-player nation runs a monthly strategic layer and a tactical army layer. Mission trees and "historical momentum" pull it towards a plausible history (Constantinople, the Reconquista, Spain, Russia, the Safavids, colonisation of the Americas…). |
 | **Great Powers** | Top 8 by score, with intervention in wars, a "dominant power" opinion penalty and coalition pressure on the leader. |
-| **Events** | Popup events with choices, fixed historical events (Kalmar Union, Skanderbeg, the Fall of Constantinople, the end of the Hundred Years' War, the Peace of Lodi, the Ōnin War, the Stand on the Ugra, Wars of the Roses, Isabella & Ferdinand, the Burgundian Inheritance, Columbus, Tordesillas, da Gama, Mohács, the Council of Trent, the Peace of Augsburg, Westphalia, the Reformation, Spain, Russia, Qing, Prussia, Great Britain, the Revolution) and historical spawns (Kazakhs, Safavids, Mughals, Dutch Revolt). |
+| **Events** | Popup events with choices (dozens of flavour events), world-news pop-ups for the great moments (new popes and emperors, the Burgundian Inheritance, the Iberian Wedding, new nations), fixed historical events (the Surrender of Maine, the Sale of the Neumark, the Wittelsbach inheritance claims, Kalmar Union, Skanderbeg, the Fall of Constantinople, the end of the Hundred Years' War, the Peace of Lodi, the Ōnin War, the Stand on the Ugra, Wars of the Roses, Isabella & Ferdinand, the Burgundian Inheritance, Columbus, Tordesillas, da Gama, Mohács, the Council of Trent, the Peace of Augsburg, Westphalia, the Reformation, Spain, Russia, Qing, Prussia, Great Britain, the Revolution) and historical spawns (Kazakhs, Safavids, Mughals, Dutch Revolt). |
 
 ## Project layout
 
@@ -67,6 +76,8 @@ public/                 ← everything GitHub Pages serves
     ai.js  missions.js  events.js  effects.js  world.js  sim.js  util.js
     statecraft.js         ← ideas, policies, estates, diplomatic actions, generals, mercenaries, missionaries
     realms.js             ← Holy Roman Empire, Papacy, Mandate of Heaven, rebel outcomes
+    navy.js               ← ships, fleets, naval battles, blockades, transports
+    states.js             ← states and territories
     decisions.js          ← evaluates data/decisions.js for player and AI
   src/data/             ← content: config.js (all balance knobs), missions.js,
                           events.js, areas.js, ideas.js (national ideas), ideagroups.js (groups, policies)

@@ -140,8 +140,24 @@ Peace cost of a province = the larger of its share of the loser's development ×
 * **Rebels**: on spawning, a revolt is separatist (land conquered in the last 40 years, for its old realm), pretender (monarchies, or negative stability) or peasant. Pretenders/peasants win if they hold the capital or a third of the realm's development for six months; separatist provinces held for a year join the restored realm.
 * **Decisions** (`data/decisions.js`): requirements are listed with ✓/✗ in the Decisions window; the AI checks every third month and takes formable nations when it qualifies.
 
-## 8. Roadmap
-1. Naval units and combat (transports are abstracted now).
+## 8. Navies, limits, supply
+
+* **Ships** (`engine/navy.js`): heavy 40 ducats (fire 3, hull 30), light 18 (protects trade, +3% trade each up to +30%), galley 12 (×1.6 fire in inland seas), transport 10 (carries 2 regiments). Fleets move 70 km a day over sea zones.
+* **Naval battles**: daily rounds of fire × dice × technology, damage spread over enemy ships, morale breaks after losses; the loser retreats to its nearest port; winners gain prestige. Fleets repair and recover next to a friendly port, and wear down slowly far from one.
+* **Transports**: armies cross the sea only with transports for all their regiments, and not through a sea zone where a hostile fleet is stronger than ours. A hostile fleet next to a besieged port adds a blockade bonus to the siege.
+* **Force limits**: land = 6 + development/10; naval = 4 + coastal development/12. Upkeep × (1 + 3 × fraction over), manpower recovery × (1 − 2 × fraction over), +0.2% inflation a month per 100% over.
+* **Supply limit**: (5 + 0.75 × development) × terrain (mountains 0.7, desert/tundra 0.6, farmland 1.3) × 1.4 in friendly land. All of one realm's regiments in a province count. Over the limit: 0.5% + 2% per 100% over, up to 4% a month (on top of 1% in hostile land).
+
+## 9. Peace, AE, states, Japan, the Mexica
+
+* **Truces** are absolute: `declareWar` refuses while one runs, and allies or coalition members with a truce stay out.
+* **AE** per province taken: development × 0.5 × distance falloff × 1.5 for the same faith × 2 without a reason for war (× 0.5 for reconquest), × 1.5 when princes of the Empire see Empire land taken by anyone but the Emperor.
+* **Peace terms** cost warscore: provinces as before, 10% for half their treasury, 40–100% for vassalisation, 60% for a personal union (war for a union claim), 15% per released nation.
+* **States**: limit 4 + 1.2 × admin tech + development/60; making one costs 10 + 1.5 × its development in ADM and needs a core.
+* **Shogunate**: authority +0.1/month + 0.03 × Shogun's stability, −0.08 per war between daimyos. ≥60: no wars between daimyos; ≥50: 5% tribute.
+* **Doom**: +0.3/month; −3 per battle won, −5 per province conquered, −25 per great sacrifice (20% manpower, every 5 years).
+
+## 10. Roadmap
 2. A visual mission-tree view and more trees (Venice, Burgundy, the Mamluks, Japan, the Bahmanis…).
 3. Hand-tuned 1444 borders and province names for Europe and the Middle East.
 4. Economy option A + E.
