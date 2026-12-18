@@ -1,38 +1,45 @@
-// Idea groups and policies. Structure follows the classic design (19 groups, 7 ideas + a bonus each,
-// policies from pairs of completed groups); names and numbers are our own.
-// Modifier keys (all handled by the engine):
-//  tax production trade morale discipline manpower unrest colonists colonialRange fort siege ae
-//  forceLimit techCost interest devCost buildCost advisorCost upkeep recruitCost coreTime stabCost
-//  infantry cavalry artillery movement attrition reinforce warExhaustion missionary prestigeYearly
-//  diploRep allies colonistGrowth admPts dipPts milPts generalPips
-
+// Idea groups and policies, following the reference list of EU4's base idea groups (names as listed;
+// each effect is mapped to the closest modifier this engine has). 7 ideas + a finisher per group.
+// Modifier keys handled by the engine:
+//  tax production trade morale discipline manpower unrest colonists colonialRange fort siege ae forceLimit techCost
+//  interest devCost buildCost advisorCost upkeep recruitCost coreTime coreCost stabCost infantry cavalry artillery
+//  movement attrition reinforce warExhaustion missionary prestigeYearly diploRep allies colonistGrowth admPts dipPts
+//  milPts generalPips merchants navalForceLimit shipCost navalMorale ideaCost embraceCost warscoreCost annexCost
+//  vassalIncome iaGrowth steering supplyLimit fortDefense govCap inflationReduction mercCost
 const I = (name, fx) => ({ name, fx });
+const G = (name, cat, ideas, bonus, gov) => ({ name, cat, ideas: ideas.map(([n, fx]) => I(n, fx)), bonus, gov });
 export const IDEA_GROUPS = {
   // ---------- administrative ----------
-  administrative: { name: 'Administrative', cat: 'adm', ideas: [I('Royal Chancery', { coreTime: -0.25 }), I('Census Rolls', { tax: 0.1 }), I('Standing Bureaucracy', { stabCost: -0.15 }), I('Provincial Governors', { unrest: -1 }), I('Court Archives', { techCost: -0.05 }), I('Mercantile Ordinances', { production: 0.1 }), I('Centralised Treasury', { interest: -0.01 })], bonus: { admPts: 1 } },
-  economic: { name: 'Economic', cat: 'adm', ideas: [I('Public Works', { buildCost: -0.15 }), I('Land Surveys', { devCost: -0.1 }), I('Royal Mint', { interest: -0.01 }), I('Guild Charters', { production: 0.1 }), I('Tax Farming Reform', { tax: 0.1 }), I('National Bank', { interest: -0.01 }), I('Economic Planning', { devCost: -0.1 })], bonus: { techCost: -0.05 } },
-  expansion: { name: 'Expansion', cat: 'adm', ideas: [I('Frontier Grants', { colonists: 1 }), I('Settler Incentives', { colonistGrowth: 0.25 }), I('Land Claims', { coreTime: -0.2 }), I('Overseas Charters', { colonialRange: 1 }), I('Second Wave', { colonists: 1 }), I('Garrison Towns', { forceLimit: 3 }), I('Manifest Destiny', { ae: -0.1 })], bonus: { colonistGrowth: 0.25 } },
-  humanist: { name: 'Humanist', cat: 'adm', ideas: [I('Tolerance', { unrest: -1 }), I('Local Customs', { unrest: -1 }), I('Patronage of Letters', { prestigeYearly: 1 }), I('Ecumenism', { missionary: 0.02 }), I('Open Courts', { stabCost: -0.1 }), I('Civic Virtue', { tax: 0.05 }), I('Philosophy', { techCost: -0.05 })], bonus: { unrest: -1 } },
-  innovative: { name: 'Innovative', cat: 'adm', ideas: [I('Scholars', { techCost: -0.05 }), I('Printing', { prestigeYearly: 0.5 }), I('Patent Offices', { production: 0.05 }), I('Experimentation', { devCost: -0.05 }), I('Academies', { techCost: -0.05 }), I('Modern Methods', { advisorCost: -0.15 }), I('Age of Reason', { admPts: 1 })], bonus: { techCost: -0.05 } },
-  religious: { name: 'Religious', cat: 'adm', ideas: [I('Missionary Orders', { missionary: 0.02 }), I('Divine Right', { stabCost: -0.15 }), I('Holy Wars', { morale: 0.05 }), I('Church Lands', { tax: 0.05 }), I('Religious Unity', { unrest: -1 }), I('Saints and Relics', { prestigeYearly: 1 }), I('Defenders of the Faith', { manpower: 0.1 })], bonus: { missionary: 0.02 } },
+  administrative: G('Administrative', 'adm', [['Organized Mercenaries', { mercCost: -0.1 }], ['Adaptability', { coreCost: -0.25 }], ['Benefits for Mercenaries', { manpower: 0.05 }], ['Bookkeeping', { interest: -0.005 }], ['Mercenary Contracts', { mercCost: -0.1 }], ['Administrative Efficiency', { advisorCost: -0.1, admPts: 0.5 }], ['Civil Service', { techCost: -0.033 }]], { govCap: 0.2 }),
+  economic: G('Economic', 'adm', [['Bureaucracy', { tax: 0.1 }], ['Organized Construction', { buildCost: -0.1 }], ['National Bank', { inflationReduction: 0.1 }], ['Debt and Loans', { interest: -0.005 }], ['Centralization', { tax: 0.05 }], ['Nationalistic Enthusiasm', { upkeep: -0.05 }], ['Smithian Economics', { production: 0.1 }]], { devCost: -0.1 }),
+  expansion: G('Expansion', 'adm', [['Additional Colonists', { colonists: 1 }], ['Additional Merchants', { merchants: 1 }], ['Faster Colonists', { colonistGrowth: 0.2 }], ['Factories', { production: 0.05 }], ['Competent Diplomats', { allies: 1 }], ['General Colonization Law', { colonists: 1, colonistGrowth: 0.05 }], ['Improved Shipyards', { shipCost: -0.1 }]], { tax: 0.05 }),
+  humanist: G('Humanist', 'adm', [['Tolerance', { unrest: -0.5 }], ['Local Traditions', { unrest: -2 }], ['Ecumenism', { unrest: -1 }], ['Indirect Rule', { unrest: -0.5 }], ['Cultural Ties', { unrest: -0.5 }], ['Benevolence', { diploRep: 0.5 }], ['Tolerance of Heathens', { unrest: -1 }]], { ideaCost: -0.1 }),
+  infrastructure: G('Infrastructure', 'adm', [['State Efficiency', { govCap: 0.05 }], ['Fort Logistics', { fortMaint: -0.25 }], ['Regulation Bureau', { devCost: -0.05 }], ['Construction Regulation', { buildCost: -0.1 }], ['Efficient Construction', { devCost: -0.1 }], ['Improved Roads', { movement: 0.1 }], ['Organized Engineering', { buildCost: -0.05 }]], { buildCost: -0.1, production: 0.05 }),
+  innovative: G('Innovative', 'adm', [['Patron of the Arts', { prestigeYearly: 0.5 }], ['Pragmatism', { mercCost: -0.25 }], ['Scientific Revolution', { techCost: -0.1 }], ['Dynamic Court', { advisorCost: -0.1 }], ['Print Culture', { embraceCost: -0.25 }], ['Optimism', { warExhaustion: -0.05 }], ['Formalized Officer Corps', { generalPips: 0.5 }]], { advisorCost: -0.2 }),
+  religious: G('Religious', 'adm', [['Missionary Schools', { missionary: 0.01 }], ['Church Attendance Duty', { stabCost: -0.25 }], ['Divine Supremacy', { missionary: 0.03 }], ['Devoutness', { unrest: -0.5, prestigeYearly: 0.5 }], ['Religious Tradition', { prestigeYearly: 1 }], ['Inquisition', { missionary: 0.02 }], ['Deus Vult', { holyWar: 1 }]], { unrest: -1 }),
   // ---------- diplomatic ----------
-  diplomatic: { name: 'Diplomatic', cat: 'dip', ideas: [I('Permanent Embassies', { diploRep: 1 }), I('Diplomatic Corps', { allies: 1 }), I('Treaty Writers', { ae: -0.15 }), I('Royal Envoys', { diploRep: 1 }), I('Balance of Power', { prestigeYearly: 0.5 }), I('Courtly Grace', { stabCost: -0.1 }), I('Grand Councils', { dipPts: 1 })], bonus: { ae: -0.1 } },
-  espionage: { name: 'Espionage', cat: 'dip', ideas: [I('Spy Networks', { siege: 0.1 }), I('Agents Abroad', { ae: -0.1 }), I('Ciphers', { techCost: -0.03 }), I('Informants', { unrest: -1 }), I('Sabotage', { siege: 0.1 }), I('Intrigue', { diploRep: 1 }), I('Secret Police', { unrest: -1 })], bonus: { siege: 0.1 } },
-  exploration: { name: 'Exploration', cat: 'dip', ideas: [I('Quest for New Lands', { colonists: 1 }), I('Colonial Ventures', { colonistGrowth: 0.25 }), I('Charted Seas', { colonialRange: 1 }), I('Overseas Trading Posts', { trade: 0.1 }), I('Land of Opportunity', { colonists: 1 }), I('Free Colonists', { colonistGrowth: 0.25 }), I('Global Empire', { colonialRange: 2 })], bonus: { trade: 0.1 } },
-  influence: { name: 'Influence', cat: 'dip', ideas: [I('Tributary Princes', { diploRep: 1 }), I('Marriage Alliances', { allies: 1 }), I('Client States', { ae: -0.1 }), I('Shared Courts', { dipPts: 1 }), I('Integration', { coreTime: -0.15 }), I('Hegemony', { prestigeYearly: 1 }), I('Overlordship', { tax: 0.05 })], bonus: { ae: -0.1 } },
-  maritime: { name: 'Maritime', cat: 'dip', ideas: [I('Sea Lanes', { trade: 0.1 }), I('Shipwrights', { buildCost: -0.05 }), I('Harbour Dues', { production: 0.05 }), I('Sailors\' Guild', { manpower: 0.05 }), I('Coastal Forts', { fort: 0.5 }), I('Naval Academies', { colonialRange: 1 }), I('Command of the Seas', { trade: 0.1 })], bonus: { trade: 0.05 } },
-  trade: { name: 'Trade', cat: 'dip', ideas: [I('Shrewd Merchants', { trade: 0.1 }), I('Free Markets', { production: 0.05 }), I('Trade Fairs', { trade: 0.1 }), I('Merchant Fleets', { trade: 0.05 }), I('Chartered Companies', { colonistGrowth: 0.1 }), I('Bills of Exchange', { interest: -0.01 }), I('Mercantilism', { trade: 0.1 })], bonus: { production: 0.1 } },
+  court: G('Court', 'dip', [['Long Live the Sovereign', { prestigeYearly: 1 }], ['Royal Favor', { advisorCost: -0.1 }], ['Estate Diplomacy', { estateLoyalty: 10 }], ['Palace Splendor', { diploRep: 1 }], ['Respectable Standing', { allies: 1 }], ['Nobility of the Robe', { stabCost: -0.1 }], ['Grand Court', { dipPts: 0.5 }]], { iaGrowth: 0.1, mandateGrowth: 0.1 }),
+  diplomatic: G('Diplomatic', 'dip', [['Foreign Embassies', { diploRep: 0.5 }], ['Cabinet', { allies: 1 }], ['Grand Banquets', { diploRep: 0.5 }], ['Benign Diplomats', { improveRelations: 0.25 }], ['Experienced Diplomats', { diploRep: 2 }], ['Flexible Negotiation', { warscoreCost: -0.2 }], ['Diplomatic Corps', { techCost: -0.033 }]], { stabCost: -0.1 }),
+  espionage: G('Espionage', 'dip', [['Efficient Spies', { siege: 0.05 }], ['Agent Training', { diploRep: 0.5 }], ['Vetting', { ae: -0.2 }], ['Claim Fabrication', { ae: -0.05 }], ['Privateers', { trade: 0.05 }], ['Blackmailing', { stabCost: -0.05 }], ['Counter-Intelligence', { unrest: -0.5 }]], { siege: 0.15 }),
+  exploration: G('Exploration', 'dip', [['Colonial Ventures', { colonists: 1 }], ['Quest for the New World', { colonialRange: 1 }], ['Overseas Exploration', { colonialRange: 2 }], ['Land of Opportunity', { colonistGrowth: 0.2 }], ['Vice Roys', { tax: 0.1 }], ['Free Colonies', { colonists: 1 }], ['Global Empire', { navalForceLimit: 3 }]], { colonialRange: 1, ae: -0.05 }),
+  influence: G('Influence', 'dip', [['Tribute System', { vassalIncome: 0.25 }], ['Additional Loyalist Recruitment', { unrest: -0.5 }], ['Integrated Elites', { annexCost: -0.25 }], ['Buffer States', { allies: 1 }], ['Diplomatic Influence', { diploRep: 2 }], ['Postal Service', { iaGrowth: 0.1 }], ['Marcher Lords', { forceLimit: 3 }]], { ae: -0.1 }),
+  maritime: G('Maritime', 'dip', [['Merchant Traditions', { navalMorale: 0.05 }], ['Merchant Marine', { manpower: 0.05 }], ['Sheltered Ports', { navalMorale: 0.05 }], ['Grand Navy', { navalForceLimit: 5 }], ["Ships' Penny", { shipCost: -0.1 }], ['Sea Hawks', { navalMorale: 0.05 }], ['Naval Fighting Instruction', { siege: 0.05 }]], { navalMorale: 0.1 }),
+  trade: G('Trade', 'dip', [['Shrewd Commerce Practice', { trade: 0.2 }], ['Free Trade', { merchants: 1 }], ['Merchant Adventures', { colonialRange: 1 }], ['National Trade Policy', { trade: 0.1 }], ['Overseas Merchants', { merchants: 1 }], ['Trade Manipulation', { steering: 0.25 }], ['Fast Negotiations', { trade: 0.05 }]], { merchants: 1 }),
   // ---------- military ----------
-  aristocratic: { name: 'Aristocratic', cat: 'mil', ideas: [I('Noble Officers', { generalPips: 1 }), I('Serfdom', { manpower: 0.1 }), I('Knightly Orders', { cavalry: 0.1 }), I('Noble Courts', { unrest: -1 }), I('Officer Corps', { morale: 0.05 }), I('Estate Armies', { forceLimit: 3 }), I('Noble Resilience', { warExhaustion: -0.02 })], bonus: { cavalry: 0.1 } },
-  defensive: { name: 'Defensive', cat: 'mil', ideas: [I('Bastions', { fort: 1 }), I('Supply Depots', { attrition: -0.25 }), I('Military Engineers', { siege: 0.1 }), I('Garrisons', { reinforce: 0.25 }), I('Defence in Depth', { morale: 0.05 }), I('Fortress Cities', { fort: 1 }), I('Hold the Line', { warExhaustion: -0.02 })], bonus: { morale: 0.05 } },
-  offensive: { name: 'Offensive', cat: 'mil', ideas: [I('Bayonets', { infantry: 0.1 }), I('Siege Trains', { siege: 0.15 }), I('Grand Army', { forceLimit: 4 }), I('Shock Doctrine', { cavalry: 0.1 }), I('Field Marshals', { generalPips: 1 }), I('Forced March', { movement: 0.1 }), I('Glory', { morale: 0.05 })], bonus: { siege: 0.1 } },
-  quality: { name: 'Quality', cat: 'mil', ideas: [I('Private Drill', { discipline: 0.025 }), I('Elite Cavalry', { cavalry: 0.1 }), I('Line Infantry', { infantry: 0.1 }), I('Artillery Schools', { artillery: 0.1 }), I('Drill Manuals', { discipline: 0.025 }), I('Standards', { morale: 0.05 }), I('Professional Army', { reinforce: 0.15 })], bonus: { discipline: 0.025 } },
-  quantity: { name: 'Quantity', cat: 'mil', ideas: [I('Mass Levies', { manpower: 0.25 }), I('Cheap Muskets', { recruitCost: -0.1 }), I('Regimental Depots', { reinforce: 0.15 }), I('Large Garrisons', { forceLimit: 4 }), I('Conscription', { manpower: 0.15 }), I('Cheap Upkeep', { upkeep: -0.1 }), I('Endless Reserves', { manpower: 0.1 })], bonus: { forceLimit: 4 } },
-  naval: { name: 'Naval', cat: 'mil', ideas: [I('Marines', { movement: 0.05 }), I('Admiralty', { colonialRange: 1 }), I('Naval Gunnery', { artillery: 0.05 }), I('Press Gangs', { manpower: 0.05 }), I('Amphibious Landings', { movement: 0.05 }), I('Blue Water Navy', { trade: 0.1 }), I('Sea Power', { prestigeYearly: 0.5 })], bonus: { trade: 0.05 } },
-  plutocratic: { name: 'Plutocratic', cat: 'mil', ideas: [I('Free Cities', { production: 0.05 }), I('Burgher Militias', { manpower: 0.1 }), I('Paid Professionals', { upkeep: -0.05 }), I('Merchant Councils', { trade: 0.1 }), I('Free Subjects', { unrest: -1 }), I('Hired Expertise', { advisorCost: -0.15 }), I('Commercial Wars', { tax: 0.05 })], bonus: { trade: 0.1 } },
+  aristocratic: G('Aristocratic', 'mil', [['Noble Knights', { cavalry: 0.1 }], ['Military Traditions', { techCost: -0.033 }], ['Local Nobility', { generalPips: 0.5 }], ['Serfdom', { manpower: 0.15 }], ['Noble Officers', { morale: 0.03 }], ['Mercenary Nobles', { mercCost: -0.1 }], ['Noble Resilience', { allies: 1 }]], { cavalry: 0.05, generalPips: 0.5 }, 'monarchy'),
+  plutocratic: G('Plutocratic', 'mil', [['Tradition of Payment', { morale: 0.1 }], ['Abolished Serfdom', { production: 0.1 }], ['Bill of Rights', { merchants: 1 }], ['Free Merchants', { unrest: -2 }], ['Free Subjects', { trade: 0.1 }], ['Free Cities', { techCost: -0.05 }], ['Emancipation', { manpower: 0.1 }]], { trade: 0.1 }, 'republic'),
+  divine: G('Divine', 'mil', [['Divine Sanction', { morale: 0.1 }], ['Shield of Faith', { fortDefense: 0.1 }], ['Holy Warriors', { manpower: 0.15 }], ['Crusading Zeal', { warscoreCost: -0.15 }], ['Missionary Orders', { missionary: 0.01 }], ['Sacred Lands', { unrest: -1 }], ['Martyrs', { morale: 0.05 }]], { generalPips: 0.5 }, 'theocracy'),
+  horde: G('Horde', 'mil', [['Horse Lords', { cavalry: 0.25 }], ['Cheap Horses', { recruitCost: -0.2 }], ['Raiders', { siege: 0.1 }], ['Steppe Loyalty', { unrest: -0.5 }], ['Faithful Riders', { manpower: 0.25 }], ['Swift Riders', { movement: 0.1 }], ['Conquerors', { ae: -0.05 }]], { unrest: -0.5, ae: -0.05 }, 'tribal'),
+  defensive: G('Defensive', 'mil', [['Battlefield Commissions', { morale: 0.03 }], ['Military Drill', { morale: 0.15 }], ['Improved Maneuver', { generalPips: 0.5 }], ['Regimental System', { upkeep: -0.05 }], ['Defensive Mentality', { fortDefense: 0.2, fortMaint: -0.1 }], ['Supply Trains', { reinforce: 0.33 }], ['Improved Foraging', { attrition: -0.25 }]], { fortDefense: 0.1 }),
+  mercenary: G('Mercenary', 'mil', [['Mercenary Leadership', { manpower: 0.05 }], ['Mercenary Discipline', { discipline: 0.025 }], ['No Country for Old Men', { mercCost: -0.15 }], ['Subsidized Arms', { mercCost: -0.15 }], ['Seasoned Veterans', { infantry: 0.05 }], ['Professional Contracts', { morale: 0.03 }], ['Mercenary Companies', { forceLimit: 3 }]], { mercCost: -0.1 }),
+  offensive: G('Offensive', 'mil', [['Bayonet Leaders', { generalPips: 0.5 }], ['National Conscripts', { recruitCost: -0.1 }], ['Superior Firepower', { generalPips: 0.5 }], ['Glorious Arms', { prestigeYearly: 0.5 }], ['Engineer Corps', { siege: 0.2 }], ['Grand Army', { forceLimit: 4 }], ['Esprit de Corps', { discipline: 0.05 }]], { morale: 0.05 }),
+  quality: G('Quality', 'mil', [['Private to Marshal', { infantry: 0.1 }], ['Quality Education', { morale: 0.03 }], ['Finest of Horses', { cavalry: 0.1 }], ['Escort Ships', { navalMorale: 0.05 }], ['Naval Drill', { navalMorale: 0.1 }], ['Copper Bottoms', { navalMorale: 0.05 }], ['Massed Battery', { artillery: 0.1 }]], { discipline: 0.05 }),
+  quantity: G('Quantity', 'mil', [['Levée en Masse', { manpower: 0.33 }], ['The Young Can Serve', { reinforce: 0.2 }], ['Enforced Service', { recruitCost: -0.1 }], ['The Old and Infirm', { upkeep: -0.05 }], ['Camp Followers', { supplyLimit: 0.33 }], ['Garrison Conscription', { fortDefense: 0.1 }], ['Expanded Supply Trains', { attrition: -0.33 }]], { forceLimit: 6 }),
 };
+// groups only one kind of government can take
+export const groupAllowed = (n, id) => !IDEA_GROUPS[id].gov || IDEA_GROUPS[id].gov === n.gov || (id === 'horde' && n.techGroup === 'nomadic');
 export const IDEA_SLOT_TECH = [4, 7, 10, 13, 16, 19, 22, 25];
-export const ideaCost = (n, taken) => Math.round(400 * (1 + 0.04 * taken));
+export const ideaCost = (n, taken) => Math.round(400 * (1 + 0.04 * taken) * Math.max(0.5, 1 + ((n.mods || []).reduce((s, m) => s + (m.fx.ideaCost || 0), 0))));
 
 // Policies: [id, name, category, group A, group B, effects]
 export const POLICIES = [
@@ -41,18 +48,21 @@ export const POLICIES = [
   ['scholarly_courts', 'Scholarly Courts', 'adm', 'innovative', 'humanist', { techCost: -0.05, unrest: -1 }],
   ['confessional_state', 'Confessional State', 'adm', 'religious', 'humanist', { stabCost: -0.15, missionary: 0.02 }],
   ['public_finance', 'Public Finance', 'adm', 'economic', 'innovative', { interest: -0.01, devCost: -0.1 }],
+  ['public_works', 'Public Works', 'adm', 'infrastructure', 'economic', { buildCost: -0.1, production: 0.05 }],
   ['mercantile_empire', 'Mercantile Empire', 'dip', 'trade', 'exploration', { trade: 0.15 }],
   ['concert_of_nations', 'Concert of Nations', 'dip', 'diplomatic', 'influence', { ae: -0.15, diploRep: 1 }],
   ['naval_supremacy', 'Naval Supremacy', 'dip', 'maritime', 'trade', { trade: 0.1, production: 0.05 }],
   ['intelligence_service', 'Intelligence Service', 'dip', 'espionage', 'diplomatic', { siege: 0.1, ae: -0.1 }],
   ['settler_charters', 'Settler Charters', 'dip', 'exploration', 'expansion', { colonists: 1 }],
+  ['royal_household', 'Royal Household', 'dip', 'court', 'diplomatic', { stabCost: -0.1, prestigeYearly: 1 }],
   ['professional_officers', 'Professional Officers', 'mil', 'quality', 'aristocratic', { morale: 0.05, generalPips: 1 }],
   ['levée_en_masse', 'Levée en Masse', 'mil', 'quantity', 'offensive', { manpower: 0.15, forceLimit: 3 }],
-  ['fortress_state', 'Fortress State', 'mil', 'defensive', 'quality', { fort: 1, attrition: -0.2 }],
+  ['fortress_state', 'Fortress State', 'mil', 'defensive', 'quality', { fortDefense: 0.2, attrition: -0.2 }],
   ['grand_artillery', 'Grand Artillery', 'mil', 'offensive', 'quality', { artillery: 0.1, siege: 0.1 }],
   ['citizen_soldiers', 'Citizen Soldiers', 'mil', 'plutocratic', 'quantity', { upkeep: -0.1, manpower: 0.1 }],
   ['noble_cavalry', 'Noble Cavalry', 'mil', 'aristocratic', 'offensive', { cavalry: 0.15 }],
-  ['marine_corps', 'Marine Corps', 'mil', 'naval', 'defensive', { movement: 0.1, morale: 0.05 }],
+  ['marine_corps', 'Marine Corps', 'mil', 'maritime', 'defensive', { movement: 0.1, morale: 0.05 }],
+  ['free_companies', 'Free Companies', 'mil', 'mercenary', 'offensive', { mercCost: -0.15, siege: 0.05 }],
 ].map(([id, name, cat, a, b, fx]) => ({ id, name, cat, a, b, fx }));
 export const MAX_POLICIES = 3; // per category
 
@@ -60,6 +70,15 @@ export const MAX_POLICIES = 3; // per category
 export const AI_GROUP_ORDER = {
   colonial: ['exploration', 'expansion', 'quality', 'trade', 'administrative', 'economic', 'maritime', 'offensive'],
   western: ['administrative', 'quality', 'diplomatic', 'economic', 'offensive', 'trade', 'innovative', 'defensive'],
-  nomadic: ['quantity', 'offensive', 'administrative', 'aristocratic', 'religious', 'economic', 'defensive', 'quality'],
+  nomadic: ['horde', 'quantity', 'offensive', 'administrative', 'religious', 'economic', 'defensive', 'quality'],
   default: ['quantity', 'administrative', 'religious', 'economic', 'offensive', 'diplomatic', 'quality', 'humanist'],
 };
+
+// Quick picks by campaign goal (shown in the Ideas window)
+export const QUICK_PICKS = [
+  ['Wide conquest', 'Administrative + Humanist or Religious', 'Diplomatic + Influence', 'Offensive'],
+  ['Tall / development', 'Economic + Infrastructure', 'Trade (or Court)', 'Quality or Quantity'],
+  ['Colonial and trade', 'Expansion', 'Exploration + Trade', 'Defensive or Quality'],
+  ['Empire / vassal swarm', 'Administrative', 'Diplomatic + Influence', 'Offensive or Aristocratic'],
+  ['Pure army quality', 'Innovative', 'Espionage', 'Quality + Offensive + Defensive'],
+];
