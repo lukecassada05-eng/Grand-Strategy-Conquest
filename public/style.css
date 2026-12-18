@@ -247,7 +247,7 @@ ol.reforms li.done { color: var(--ok); } ol.reforms li.next { color: var(--vellu
 #outliner .o.sel { background: #5a4636; }
 #alerts { right: 248px !important; top: 50px !important; }
 #mapdock { position: fixed; right: 8px; bottom: 8px; z-index: 4; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
-#mapdock .modes { display: grid; grid-template-columns: repeat(4, auto); gap: 3px; background: rgba(35, 27, 25, .9); padding: 5px; border: 1px solid #5a4536; border-radius: 4px; }
+#mapdock .modes { display: grid; grid-template-columns: repeat(5, auto); gap: 3px; background: rgba(35, 27, 25, .9); padding: 5px; border: 1px solid #5a4536; border-radius: 4px; }
 #mapdock .modes button { font-size: 12px; padding: 4px 8px; background: #2c2220; }
 #mapdock .modes button.on { background: var(--brass); color: #1d1513; }
 #mapdock .inst { display: flex; gap: 4px; }
@@ -267,3 +267,17 @@ ol.reforms li.done { color: var(--ok); } ol.reforms li.next { color: var(--vellu
 .wone h3 { display: none; }
 .members { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; }
 .members .mem { cursor: pointer; white-space: nowrap; }
+
+#peace { width: min(900px, 96vw); }
+.ptop { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.wsbar { position: relative; height: 18px; background: #2c2220; border: 1px solid #4a3a32; border-radius: 3px; }
+.wsbar i { position: absolute; top: 0; bottom: 0; }
+.wsbar span { position: absolute; inset: 0; text-align: center; font-size: 12px; line-height: 17px; }
+.pgrid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; }
+.pcol { max-height: 56vh; overflow: auto; }
+.pcol h4 { margin: 0 0 6px; font: 500 15px var(--sc); color: var(--brass); }
+.powner { margin: 8px 0 2px; font-weight: 600; font-size: 13px; }
+.pitem { display: flex; justify-content: space-between; gap: 8px; padding: 3px 6px; border-radius: 3px; cursor: pointer; font-size: 13px; }
+.pitem:hover { background: #3a2e28; } .pitem.on { background: #4a3a2c; }
+.verdict { padding: 6px 8px; border-radius: 3px; font-size: 13px; } .verdict.ok { background: #24361f; color: var(--ok); } .verdict.no { background: #3a201c; color: #e07a64; }
+@media (max-width: 760px) { .pgrid { grid-template-columns: 1fr; } }
