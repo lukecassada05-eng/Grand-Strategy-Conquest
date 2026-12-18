@@ -1,0 +1,76 @@
+// Extra missions for the big realms, following the shape of their classic trees (original wording).
+// Merged onto the trees in missions.js; same row format.
+const T = rows => rows.map(([id, col, title, desc, goal, reward, req = [], year = 1444, ai = 1]) => ({ id, col, title, desc, goal, reward, req, year, ai }));
+export const EXTRA_MISSIONS = {
+  FLO: T([
+    ['flo_condottieri', 3, 'Hire the Condottieri', 'Florence fights with gold: hire captains and their companies.', { army: 12 }, { mil: 50, mod: { name: 'Florentine Condottieri', years: 30, fx: { morale: 0.05 } } }],
+    ['flo_pisa', 3, 'The Port of Pisa', 'Hold the mouth of the Arno and build a fleet.', { ships: 8 }, { dip: 50, mod: { name: 'Livorno Harbour', years: 50, fx: { trade: 0.1 } } }, ['flo_condottieri']],
+    ['flo_siena', 4, 'Humble Siena', 'Our old rival to the south must bow to Florence.', { gone: ['SIE'] }, { prestige: 15, adm: 50 }, ['flo_tuscany'], 1470],
+    ['flo_lucca', 4, 'Lucca', 'Bring the last free city of Tuscany into our fold.', { gone: ['LUC'] }, { dip: 50 }, ['flo_siena']],
+    ['flo_patron', 1, 'Patron of the Arts', 'Make the Medici court the envy of Europe.', { prestige: 50 }, { mod: { name: 'Patronage of the Arts', years: 80, fx: { prestigeYearly: 1, diploRep: 1 } } }, ['flo_academy']],
+    ['flo_bank_europe', 0, 'Bankers to Kings', 'Lend to the crowns of Europe and grow rich on the interest.', { income: 25 }, { gold: 12, mod: { name: 'Bankers to Kings', years: 60, fx: { interest: -0.01 } } }, ['flo_grand']],
+    ['flo_naples', 3, 'The Southern Kingdom', 'Extend our reach to Naples.', { own: ['naples'], pct: 0.5 }, { prestige: 20 }, ['flo_pisa'], 1500],
+    ['flo_italy', 4, 'A Medici Italy', 'Unite the peninsula under Florence.', { formed: 'italy' }, { prestige: 30, stab: 1 }, ['flo_lucca', 'flo_naples'], 1530],
+  ]),
+  MLO: T([
+    ['mlo_genoa', 3, 'The Genoese Gateway', 'Genoa is our port to the sea. Make it ours.', { gone: ['GEN'] }, { dip: 75, mod: { name: 'Genoese Bankers', years: 40, fx: { trade: 0.1 } } }, ['mlo_lombardy'], 1460],
+    ['mlo_swiss', 3, 'The Alpine Passes', 'Control the passes into the Swiss valleys.', { own: ['switzerland'], pct: 0.3 }, { mil: 75 }, ['mlo_genoa'], 1480],
+    ['mlo_sforza', 4, 'The Sforza Succession', 'Secure the new dynasty on the ducal throne.', { stab: 2, prestige: 20 }, { stab: 1, adm: 50 }],
+    ['mlo_venice', 4, 'Venetian Rivalry', 'Push the Venetians back from the Adda.', { own: ['north_italy'], pct: 0.8 }, { prestige: 25, claims: ['dalmatia'] }, ['mlo_sforza', 'mlo_north'], 1490],
+    ['mlo_french', 2, 'Hold off the French', 'The kings of France covet Milan. Be ready for them.', { armyTradition: 20 }, { mod: { name: 'Lombard Fortresses', years: 50, fx: { fort: 1 } } }, ['mlo_renaissance'], 1494],
+    ['mlo_court', 1, 'The Castello Sforzesco', 'Make Milan a capital worthy of a duke.', { capitalDev: 30 }, { prestige: 20 }, ['mlo_arms']],
+  ]),
+  CAS: T([
+    ['cas_sardinia', 3, 'Sardinia and the Isles', 'Secure the western Mediterranean islands.', { own: ['sardinia'], pct: 0.6 }, { dip: 50 }, ['cas_oran'], 1500],
+    ['cas_portugal', 2, 'The Portuguese Match', 'Keep the peace with Lisbon through marriage and treaty.', { allied: ['POR'] }, { prestige: 10, dip: 50 }],
+    ['cas_salamanca', 4, 'School of Salamanca', 'Make our universities the finest in Christendom.', { tech: { adm: 12 } }, { mod: { name: 'School of Salamanca', years: 60, fx: { techCost: -0.05 } } }, ['cas_councils']],
+    ['cas_armada', 4, 'The Grand Armada', 'Build a fleet to rule the ocean sea.', { ships: 40 }, { mod: { name: 'Grand Armada', years: 40, fx: { morale: 0.05, trade: 0.05 } } }, ['cas_tercios'], 1580],
+  ]),
+  ARA: T([
+    ['ara_balearics', 1, 'The Balearic Isles', 'Hold Majorca and the islands firmly.', { ships: 10 }, { dip: 50 }],
+    ['ara_barcelona', 4, 'The Consulate of the Sea', 'Restore Barcelona as a great trading city.', { capitalDev: 20, income: 12 }, { mod: { name: 'Consulate of the Sea', years: 60, fx: { trade: 0.15 } } }, ['ara_trade']],
+    ['ara_castile', 0, 'Union with Castile', 'Join the crowns of Iberia through marriage.', { allied: ['CAS'] }, { prestige: 20, dip: 50 }, ['ara_crown'], 1469],
+    ['ara_vespers', 2, 'All of Sicily', 'Hold every corner of the island.', { own: ['sicily'], pct: 1 }, { cores: ['sicily'], adm: 50 }, ['ara_sicily']],
+    ['ara_sardinia_full', 1, 'Pacify Sardinia', 'Put down the Sardinian judges for good.', { own: ['sardinia'], pct: 1 }, { cores: ['sardinia'] }, ['ara_sardinia'], 1450],
+    ['ara_greece', 3, 'The Catalan Duchies', 'Return to the Greek lands where the Catalan Company once ruled.', { own: ['greece'], pct: 0.3 }, { prestige: 25 }, ['ara_athens'], 1500],
+    ['ara_valencia', 4, 'Silk of Valencia', 'Build up the workshops of Valencia.', { buildings: 8 }, { gold: 12 }, ['ara_barcelona']],
+  ]),
+  ENG: T([
+    ['eng_hundred', 0, 'Win the Hundred Years\' War', 'Hold Normandy and Gascony against the French king.', { own: ['normandy', 'gascony'], pct: 0.9 }, { prestige: 30, mod: { name: 'Victory in France', years: 40, fx: { morale: 0.1 } } }, ['eng_normandy', 'eng_guyenne']],
+    ['eng_lancaster', 1, 'Secure the Dynasty', 'End the quarrels of the great lords.', { stab: 2 }, { stab: 1, adm: 50 }, ['eng_roses']],
+    ['eng_exchange', 4, 'The Royal Exchange', 'Make London the counting house of the world.', { income: 30 }, { mod: { name: 'Royal Exchange', years: 80, fx: { trade: 0.1, interest: -0.01 } } }, ['eng_company']],
+    ['eng_fleet', 4, 'Rule the Waves', 'Build the largest fleet in Europe.', { ships: 50 }, { mod: { name: 'Ruler of the Waves', years: 60, fx: { morale: 0.05, trade: 0.1 } } }, ['eng_navy'], 1580],
+    ['eng_britain', 2, 'Great Britain', 'Join the crowns of England and Scotland.', { formed: 'britain' }, { prestige: 30, stab: 1 }, ['eng_union'], 1600],
+    ['eng_wales_council', 1, 'Council of Wales', 'Bind Wales to the English crown in law.', { states: 3 }, { adm: 50 }, ['eng_wales']],
+  ]),
+  FRA: T([
+    ['fra_hundred', 0, 'End the Hundred Years\' War', 'Drive the English from the soil of France.', { gone: [], own: ['normandy', 'gascony', 'calais'], pct: 0.95 }, { prestige: 30, stab: 1 }, ['fra_calais']],
+    ['fra_brittany_duchy', 1, 'The Breton Marriage', 'Bring the duchy of Brittany into the crown.', { gone: ['BRI'] }, { prestige: 20, cores: ['brittany'] }, ['fra_brittany'], 1480],
+    ['fra_burgundy_gone', 2, 'Break Burgundy', 'The Burgundian state must not survive the duke.', { gone: ['BUR'] }, { prestige: 25, claims: ['flanders', 'picardy'] }, ['fra_burgundy'], 1477],
+    ['fra_milan', 3, 'Claims on Milan', 'Press the Orléans claim to the duchy of Milan.', { own: ['lombardy'], pct: 0.5 }, { prestige: 20 }, ['fra_italy'], 1499],
+    ['fra_royal_navy', 4, 'A Royal Navy', 'Build fleets in Brest and Toulon.', { ships: 30 }, { dip: 75, mod: { name: 'Marine Royale', years: 50, fx: { morale: 0.05 } } }, ['fra_army'], 1600],
+    ['fra_states', 1, 'The Provinces of France', 'Run the kingdom through its provincial estates.', { states: 8 }, { adm: 75 }, ['fra_domain']],
+  ]),
+  BRA: T([
+    ['bra_neumark', 0, 'The Neumark', 'Buy or take the Neumark beyond the Oder.', { own: ['neumark'], pct: 0.5 }, { cores: ['neumark'], dip: 50 }, ['bra_core'], 1455],
+    ['bra_berlin', 1, 'Build Berlin', 'Raise Berlin into a true capital.', { capitalDev: 20 }, { prestige: 15, adm: 50 }, ['bra_magdeburg']],
+    ['bra_junkers', 1, 'Bind the Junkers', 'Give the nobility a stake in the state.', { stab: 2 }, { mod: { name: 'Junker Officers', years: 80, fx: { discipline: 0.025 } } }, ['bra_berlin']],
+    ['bra_great_elector', 3, 'The Great Elector\'s Army', 'Raise a standing army worthy of a kingdom.', { army: 40, armyTradition: 30 }, { mod: { name: 'Standing Army', years: 100, fx: { morale: 0.1 } } }, ['bra_drill'], 1640],
+    ['bra_rhine', 2, 'The Rhineland Enclaves', 'Hold the western lands of the house.', { own: ['rhineland'], pct: 0.3 }, { claims: ['low_countries'] }, ['bra_cleves'], 1600],
+    ['bra_form', 4, 'Kingdom of Prussia', 'Join Brandenburg and Prussia into one kingdom.', { formed: 'prussia' }, { prestige: 30, stab: 1 }, ['bra_king'], 1525],
+  ]),
+  HAB: T([
+    ['hab_reforms', 4, 'Reform the Empire', 'Pass the first reforms of the Empire.', { hreReforms: 3 }, { prestige: 25, mod: { name: 'Imperial Reformer', years: 50, fx: { diploRep: 1 } } }, ['hab_empire']],
+    ['hab_tyrol', 0, 'The Tyrol', 'Bring the Tyrolean line back to Vienna.', { own: ['tyrol'], pct: 0.8 }, { adm: 50 }, ['hab_inner']],
+    ['hab_styria', 0, 'Inner Austria', 'Unite Styria and Carinthia under the archduke.', { own: ['styria'], pct: 0.9 }, { cores: ['styria'] }, ['hab_vienna']],
+    ['hab_lombardy', 2, 'Imperial Italy', 'Assert the Emperor\'s rights in Lombardy.', { own: ['lombardy'], pct: 0.4 }, { prestige: 20 }, ['hab_italy'], 1520],
+    ['hab_frontier', 3, 'The Military Frontier', 'Settle soldiers along the Turkish border.', { armyTradition: 30 }, { mod: { name: 'Military Frontier', years: 100, fx: { manpower: 0.15, fort: 1 } } }, ['hab_belgrade']],
+  ]),
+  MOS: T([
+    ['mos_third_rome', 4, 'The Third Rome', 'Moscow is the heir of Constantinople.', { prestige: 50, religion: 'orthodox' }, { prestige: 20, mod: { name: 'Third Rome', years: 100, fx: { stabCost: -0.1 } } }, ['mos_reform']],
+    ['mos_tsar', 0, 'Tsar of All the Russias', 'Proclaim the Tsardom.', { formed: 'russia' }, { prestige: 30, stab: 1 }, ['mos_pskov'], 1500],
+    ['mos_streltsy', 3, 'The Streltsy', 'Raise a standing corps of musketeers.', { army: 60 }, { mod: { name: 'Streltsy', years: 80, fx: { infantry: 0.1 } } }, ['mos_smolensk'], 1550],
+    ['mos_livonia', 4, 'The Livonian War', 'Break through to the Baltic.', { own: ['livonia'], pct: 0.6 }, { claims: ['ingria', 'finland'], prestige: 20 }, ['mos_baltic'], 1558],
+    ['mos_ukraine', 3, 'Left-bank Ukraine', 'Take the lands of the Dnieper.', { own: ['ruthenia'], pct: 0.5 }, { cores: ['ruthenia'] }, ['mos_kiev'], 1650],
+  ]),
+};

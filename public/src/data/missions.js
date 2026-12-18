@@ -12,6 +12,7 @@
 const T = rows => rows.map(([id, col, title, desc, goal, reward, req = [], year = 1444, ai = 1]) => ({ id, col, title, desc, goal, reward, req, year, ai }));
 
 import { MORE_MISSIONS } from './missions_more.js';
+import { EXTRA_MISSIONS } from './missions_eu4.js';
 export const MISSIONS = {
   // ======================= IBERIA =======================
   CAS: T([
@@ -391,3 +392,6 @@ export const GENERIC = T([
   ['gen_dev', 3, 'Grow the Realm', 'Reach 150 total development.', { dev: 150 }, { prestige: 10 }, ['gen_build']],
   ['gen_tech', 4, 'Scholars and Engineers', 'Keep up with the times.', { tech: { adm: 8, mil: 8 } }, { adm: 50, mil: 50 }],
 ]);
+
+// merge the extra missions onto the existing trees
+for (const [tag, rows] of Object.entries(EXTRA_MISSIONS)) MISSIONS[tag] = (MISSIONS[tag] || []).concat(rows);

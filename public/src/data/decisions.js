@@ -7,7 +7,7 @@ const notFormed = (id) => ['Not yet formed', (S) => !S.flags['formed_' + id]];
 const admTech = t => [`Administrative technology ${t}`, (S, n) => n.tech.adm >= t];
 const notSubject = ['Not a subject of another realm', (S, n) => !n.subjectOf];
 const atPeace = ['At peace', (S, n, E) => !E.atWar(n)];
-const form = (id, name, color, extra) => (S, n, E) => { S.flags['formed_' + id] = n.tag; E.rename(n.tag, name, color); E.prestige(n, 25); n.formed = [...(n.formed || []), id]; extra && extra(S, n, E); };
+const form = (id, name, color, extra) => (S, n, E) => { const old = n.name; S.flags['formed_' + id] = n.tag; E.rename(n.tag, name, color); E.prestige(n, 25); n.formed = [...(n.formed || []), id]; extra && extra(S, n, E); E.news(`The Rise of ${name}`, `${old} has proclaimed itself ${name}.`, n.tag); };
 
 export const DECISIONS = [
   // ---------- dynastic unions ----------
@@ -26,6 +26,22 @@ export const DECISIONS = [
     who: (S, n) => n.tag === 'POL',
     req: [['Lithuania is our junior partner in a personal union', (S, n, E) => E.isUnionJunior('LIT', 'POL')], admTech(10), atPeace, notFormed('commonwealth')],
     fx: form('commonwealth', 'Commonwealth', '#c55c6a', (S, n, E) => E.integrate('POL', 'LIT')) },
+  // ---------- reunifications ----------
+  { id: 'bavaria', name: 'Reunite Bavaria', ai: 0.3,
+    text: 'End the partitions of the Wittelsbach lands and rule a single Duchy of Bavaria.',
+    who: (S, n) => ['Munich', 'Landshut', 'Ingolstadt'].includes(n.name) || (n.tag === 'BAV' && !S.flags.formed_bavaria),
+    req: [notFormed('bavaria'), notSubject, ...ownsAll(['bavaria'], 0.8)],
+    fx: form('bavaria', 'Bavaria', '#3a7fd0', (S, n) => { n.unionClaims = []; }) },
+  { id: 'pomerania', name: 'Reunite Pomerania', ai: 0.3,
+    text: 'Join the divided duchies of Pomerania under one duke.',
+    who: (S, n) => ['Wolgast', 'Stettin'].includes(n.name),
+    req: [notFormed('pomerania'), notSubject, ...ownsAll(['pomerania'], 0.8)],
+    fx: form('pomerania', 'Pomerania', '#4aa0c8') },
+  { id: 'sacrifice', name: 'Hold a Great Sacrifice', ai: 0,
+    text: 'Offer captives to Huitzilopochtli to hold back the doom. Costs 20% of our manpower; doom −25. Once every five years.',
+    who: (S, n) => S.doom?.[n.tag] !== undefined,
+    req: [['Doom above 10', (S, n) => S.doom[n.tag] > 10], ['At least 20% of our manpower', (S, n) => n.manpower >= n.maxManpower * 0.2], ['Five years since the last sacrifice', (S, n) => (n.lastSacrifice || -1e9) + 1825 <= S.day]],
+    fx: (S, n, E) => E.sacrifice(n), repeat: true },
   // ---------- formable nations ----------
   { id: 'spain', name: 'Form Spain', ai: 0.2,
     text: 'Unite the crowns of Iberia (except Portugal) into the Kingdom of Spain.',
@@ -61,7 +77,7 @@ export const DECISIONS = [
     text: 'End the age of warring states and rule all of Japan.',
     who: (S, n) => capIn(S, n, ['japan', 'kanto', 'kyushu', 'tohoku']),
     req: [notFormed('japan'), notSubject, ...ownsAll(['japan'], 0.85)],
-    fx: form('japan', 'Japan', '#c83c3c', (S, n, E) => E.mod(n, 'Unified Japan', 1200, { unrest: -2, tax: 0.1 })) },
+    fx: form('japan', 'Japan', '#c83c3c', (S, n, E) => { E.mod(n, 'Unified Japan', 1200, { unrest: -2, tax: 0.1 }); E.endShogunate(); }) },
   { id: 'netherlands', name: 'Form the Netherlands', ai: 0.2,
     text: 'The provinces of the Low Countries become one republic.',
     who: (S, n) => capIn(S, n, ['low_countries', 'frisia', 'flanders']),

@@ -11,6 +11,8 @@ export const AREAS = {
   danubia: { box: [22, 30, 43.5, 48.5] },
   levant: { box: [34, 39, 31, 37.5] },
   egypt: { box: [25, 35, 22, 31.5] },
+  maine: { box: [-0.9, 0.9, 47.6, 48.6] },
+  kyoto: { box: [135.2, 136.3, 34.3, 35.4] }, neumark: { box: [14.6, 16.2, 52.2, 53.3] },
   castile: { box: [-7.5, -1.5, 37.8, 43.6] }, aragon: { box: [-2, 3.4, 38.5, 43] }, brandenburg: { box: [11.3, 15, 51.8, 53.6] },
   tuscany: { box: [9.8, 12.4, 42.4, 44.4] }, rome: { box: [11.6, 14.2, 41.2, 43.1] }, norway: { box: [4.5, 13, 58, 65] }, denmark: { box: [8, 12.7, 54.8, 57.8] },
   saxony: { box: [11.5, 15, 50.2, 51.8] }, bavaria: { box: [10, 13.8, 47.4, 50.4] }, rhineland: { box: [6, 8.6, 49, 51.9] }, franconia: { box: [8.6, 11.5, 49, 50.6] },
