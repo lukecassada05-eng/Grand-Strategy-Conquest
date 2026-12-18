@@ -1,8 +1,8 @@
 // Mission trees: open, check, complete, reward. The AI completes automatically;
 // the player clicks "Complete" in the mission window.
 import { MISSIONS, GENERIC } from '../data/missions.js';
-import { areaShare, addMod, log, alive, provsOf, devOf } from './core.js';
-import { regimentsOf } from './economy.js';
+import { areaShare, addMod, log, alive, provsOf, devOf, opinion } from './core.js';
+import { regimentsOf, forceLimit, tradeView } from './economy.js';
 
 export const treeOf = n => MISSIONS[n.tag] || GENERIC;
 const nice = a => a.replaceAll('_', ' ');
@@ -11,6 +11,18 @@ const nice = a => a.replaceAll('_', ' ');
 export function goalChecks(S, n, m) {
   const g = m.goal, out = [], nm = t => S.nations[t]?.name || t;
   const add = (text, ok) => out.push({ text, ok });
+  // either/or: the mission is met if any one alternative is fully met
+  if (g.anyOf) { const alts = g.anyOf.map(sub => goalChecks(S, n, { goal: sub })); const ok = alts.some(a => a.every(c => c.ok)); add('Either: ' + alts.map(a => a.map(c => c.text).join(' and ')).join(' — or — '), ok); }
+  if (g.unionOver) for (const t of g.unionOver) add(`${nm(t)} is our subject or personal-union partner`, S.nations[t]?.subjectOf === n.tag);
+  if (g.forceLimitPct) { const r = regimentsOf(S, n.tag), t = r.inf + r.cav + r.art, fl = forceLimit(S, n); add(`Army at ${Math.round(g.forceLimitPct * 100)}% of the force limit (now ${t}/${fl})`, t >= fl * g.forceLimitPct); }
+  if (g.manpowerPct) add(`Manpower at ${Math.round(g.manpowerPct * 100)}% (now ${Math.round(n.manpower / Math.max(1, n.maxManpower) * 100)}%)`, n.manpower >= n.maxManpower * g.manpowerPct);
+  if (g.heavyShips) { const c = Object.values(S.fleets || {}).filter(f => f.owner === n.tag).reduce((s, f) => s + f.ships.filter(x => x.type === 'heavy').length, 0); add(`At least ${g.heavyShips} heavy ships (now ${c})`, c >= g.heavyShips); }
+  if (g.largestNavy) { const by = {}; for (const f of Object.values(S.fleets || {})) by[f.owner] = (by[f.owner] || 0) + f.ships.length; const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0]; add('Have the largest navy in the world', top?.[0] === n.tag); }
+  if (g.tradeShare) { const v = tradeView(S, n).find(x => x.name.toLowerCase().replace(/ /g, '_') === g.tradeShare.node); const sh = v?.share || 0; add(`${Math.round(g.tradeShare.pct * 100)}% trade power in ${g.tradeShare.node.replace(/_/g, ' ')} (now ${Math.round(sh * 100)}%)`, sh >= g.tradeShare.pct); }
+  if (g.merchants) { const c = Object.keys(n.merch || {}).length; add(`Merchants in ${g.merchants} nodes (now ${c})`, c >= g.merchants); }
+  if (g.mandate) add(`Mandate of Heaven ${g.mandate} (now ${Math.round(S.celestial?.mandate || 0)})`, S.celestial?.tag === n.tag && S.celestial.mandate >= g.mandate);
+  if (g.electors) { const c = alive(S).filter(x => x.elector && x.tag !== n.tag && opinion(S, x.tag, n.tag) >= 50).length; add(`${g.electors} electors think well of us (opinion 50+; now ${c})`, c >= g.electors); }
+  if (g.emperor) add('Be Holy Roman Emperor', !!n.emperor);
   if (g.own) for (const a of g.own) { const sh = areaShare(S, n.tag, a), need = g.pct ?? 0.8; add(`Own ${Math.round(need * 100)}% of ${nice(a)} (now ${Math.round(sh * 100)}%)`, sh >= need); }
   if (g.dev) add(`Total development of at least ${g.dev} (now ${n.dev})`, n.dev >= g.dev);
   if (g.army) { const r = regimentsOf(S, n.tag), t = r.inf + r.cav + r.art; add(`At least ${g.army} regiments (now ${t})`, t >= g.army); }
@@ -52,6 +64,9 @@ export function rewardLines(r) {
   if (r.manpower) out.push(`${Math.round(r.manpower * 100)}% of max manpower`);
   for (const c of ['adm', 'dip', 'mil']) if (r[c]) out.push(`${{ adm: 'Administrative', dip: 'Diplomatic', mil: 'Military' }[c]} power +${r[c]}`);
   if (r.devArea) out.push(`+${r.devArea.n} development across ${nice(r.devArea.area)}`);
+  if (r.unionCB) out.push(`A claim to the throne of ${r.unionCB.join(', ')} (war for a personal union)`);
+  if (r.ia) out.push(`Imperial authority +${r.ia}`);
+  if (r.mandate) out.push(`Mandate +${r.mandate}`);
   if (r.mod) out.push(`“${r.mod.name}” for ${r.mod.years} years: ${Object.entries(r.mod.fx).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${Math.abs(v) < 1 ? Math.round(v * 100) + '%' : v}`).join(', ')}`);
   return out;
 }
@@ -77,6 +92,9 @@ export function completeMission(S, n, m) {
   for (const c of ['adm', 'dip', 'mil']) if (r[c]) n.pts[c] = Math.min(999, n.pts[c] + r[c]);
   if (r.devArea) { const ids = (S.areas[r.devArea.area] || []).filter(id => S.provinces[id].own === n.tag); for (let k = 0; k < r.devArea.n && ids.length; k++) S.provinces[ids[k % ids.length]].d[k % 3]++; }
   if (r.mod) addMod(S, n, r.mod.name, r.mod.years * 12, r.mod.fx);
+  if (r.unionCB) n.unionClaims = [...new Set([...(n.unionClaims || []), ...r.unionCB])];
+  if (r.ia && S.hre) S.hre.ia = Math.min(100, S.hre.ia + r.ia);
+  if (r.mandate && S.celestial?.tag === n.tag) S.celestial.mandate = Math.min(100, S.celestial.mandate + r.mandate);
   if (n.tag === S.player) log(S, `Mission complete: ${m.title}.`, n.tag);
   else if (MISSIONS[n.tag]) log(S, `${n.name} completed “${m.title}”.`, n.tag, m.ai >= 3);
 }

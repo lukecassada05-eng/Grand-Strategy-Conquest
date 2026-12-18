@@ -62,7 +62,7 @@ function economy(S, n) {
       const opts = [['temple', p.d[0]], ['workshop', p.d[1] * 0.8], ['marketplace', devOf(p) * 0.3], ['barracks', p.d[2] * 0.6], ['cathedral', p.d[0] * 0.5], ['manufactory', p.d[1] * 0.45], ['trade_depot', devOf(p) * 0.15], ['training_fields', p.d[2] * 0.3]];
       for (const [b, v] of opts) if (canBuild(n, p, b) && n.treasury > buildingCost(b, n) + 60 && v > bv) { bv = v; best = [p, b]; }
     }
-    if (best && bv >= 2.5) { best[0].bld[best[1]] = true; n.treasury -= buildingCost(best[1], n); }
+    if (best && bv >= 2.5) { best[0].bld[best[1]] = true; (best[0].bldDay ||= {})[best[1]] = S.day; n.treasury -= buildingCost(best[1], n); }
   }
 }
 

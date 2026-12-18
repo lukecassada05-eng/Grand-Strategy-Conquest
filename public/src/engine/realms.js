@@ -1,6 +1,6 @@
 // Great institutions of the world: the Holy Roman Empire, the Papacy, the Mandate of Heaven,
 // and what happens when rebels win (pretenders take the throne, separatists break away).
-import { alive, log, addMod, provsOf, devOf, setOwner, setCtrl, atWar, atWarWith, opinion, invalidate, areaShare, isLand } from './core.js';
+import { alive, log, addMod, provsOf, devOf, setOwner, setCtrl, atWar, atWarWith, opinion, invalidate, areaShare, isLand, mod } from './core.js';
 import { newRuler } from './state.js';
 
 // ================= Holy Roman Empire =================
@@ -23,7 +23,7 @@ export function hreMonth(S) {
   const emp = emperorOf(S), mem = hreMembers(S);
   if (!emp) return;
   // imperial authority: grows in peace, shrinks when princes fight each other or the Emperor is not Catholic
-  let d = 0.12 + Math.min(0.15, mem.length * 0.002);
+  let d = (0.12 + Math.min(0.15, mem.length * 0.002)) * (1 + mod(emp, 'iaGrowth'));
   let iw = 0; for (const w of S.wars) if (w.att.some(t => S.nations[t]?.hre) && w.def.some(t => S.nations[t]?.hre)) iw++;
   d -= Math.min(0.25, iw * 0.06);
   if (emp.rel !== 'catholic') d -= 0.1;
@@ -56,7 +56,7 @@ export function papacyMonth(S) {
   S.papacy ||= { controller: S.nations.PAP?.alive ? 'PAP' : null, inf: {}, curia: 0 };
   const P = S.papacy;
   const cath = alive(S).filter(n => n.rel === 'catholic' && !n.subjectOf);
-  for (const n of cath) P.inf[n.tag] = (P.inf[n.tag] || 0) * 0.99 + (0.05 + Math.min(1, n.dev / 400) + Math.max(0, n.prestige) / 300 + (n.tag === 'PAP' ? 0.4 : 0));
+  for (const n of cath) P.inf[n.tag] = (P.inf[n.tag] || 0) * 0.99 + (mod(n, 'papalInfluence') / 12 + 0.05 + Math.min(1, n.dev / 400) + Math.max(0, n.prestige) / 300 + (n.tag === 'PAP' ? 0.4 : 0));
   // the AI invests in the curia when rich
   for (const n of cath) if (n.tag !== S.player && n.treasury > 300 && S.rng() < 0.02) investCuria(S, n);
   if (S.date.m === 1) {
@@ -93,7 +93,7 @@ export function mandateMonth(S) {
     if (claimant && claimant.tag !== C.tag) return takeMandate(S, claimant);
     if (!e?.alive) return;
   }
-  let d = 0.05 + 0.04 * e.stab + (atWar(S, e.tag) ? -0.02 : 0.05) - e.loans.length * 0.03 - Math.max(0, e.warExhaustion - 5) * 0.03;
+  let d = 0.05 + mod(e, 'mandateGrowth') * 0.5 + 0.04 * e.stab + (atWar(S, e.tag) ? -0.02 : 0.05) - e.loans.length * 0.03 - Math.max(0, e.warExhaustion - 5) * 0.03;
   let occ = 0; for (const id of provsOf(S, e.tag)) if (S.provinces[id].ctrl !== e.tag) occ++; d -= Math.min(0.3, occ * 0.015);
   C.mandate = Math.max(0, Math.min(100, C.mandate + d));
   const m = C.mandate;
@@ -111,7 +111,7 @@ export function takeMandate(S, n) {
 export function rebelKind(S, p) {
   const n = S.nations[p.own];
   // separatists: land taken within the last 40 years still remembers its old realm
-  const recent = p.orig && p.orig !== p.own && S.nations[p.orig] && S.day - (p.since || 0) < 365 * 40;
+  const recent = p.orig && p.orig !== p.own && S.nations[p.orig] && S.day - (p.since || 0) < 365 * 40 && !p.cores.includes(p.own); // only land not yet cored
   if (recent && S.rng() < (S.nations[p.orig].alive ? 0.3 : 0.6)) return { type: 'separatist', tag: p.orig };
   if (n && (n.stab < 0 || n.gov === 'monarchy' && S.rng() < 0.5)) return { type: 'pretender' };
   return { type: 'peasant' };

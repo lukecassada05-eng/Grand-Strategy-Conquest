@@ -1,12 +1,27 @@
 // Effect helpers handed to event/mission scripts (the "E" argument).
 import { addMod, log, provsOf, atWarWith, setOwner, alive, areaShare, devOf, opinion, atWar } from './core.js';
 import { takeMandate, news, greatSacrifice, shogunEnd } from './realms.js';
-import { integrate } from './diplomacy.js';
+import { integrate, declareWar } from './diplomacy.js';
+import { newArmy } from './military.js';
+import { newRuler } from './state.js';
 
 export function makeEffects(S) {
   const N = t => (typeof t === 'string' ? S.nations[t] : t);
   return {
     gold: (n, a) => { N(n).treasury += a; },
+    // rebels of a kind ('pretender', 'peasant', 'separatist' with tag) in the realm's most developed provinces
+    rebels: (n, kind, stacks = 2, size = 6, tag) => { const x = N(n); const ids = provsOf(S, x.tag).sort((a, b) => devOf(S.provinces[b]) - devOf(S.provinces[a]));
+      for (let k = 0; k < Math.min(stacks, ids.length); k++) newArmy(S, 'REB:' + x.tag, ids[k * 2 % ids.length], Array.from({ length: size }, () => ({ type: 'inf', str: 1000, morale: 2.5 }))).rebel = { type: kind, tag }; },
+    disaster: (n, name, fx) => { const x = N(n); x.disaster = { name, fx, since: S.day }; addMod(S, x, name, 2, fx); },
+    war: (att, def, cb) => { const A = S.nations[att], D = S.nations[def]; if (!A?.alive || !D?.alive || atWarWith(S, att, def)) return; if (A.truces) delete A.truces[def]; if (D.truces) delete D.truces[att]; declareWar(S, att, def, cb || 'union_claim'); },
+    newRuler: (n, stats) => { const x = N(n); x.ruler = newRuler(S, x, S.rng, stats); },
+    unionClaim: (n, target) => { const x = N(n); x.unionClaims = [...new Set([...(x.unionClaims || []), target])]; },
+    // create a nation out of an area (it must exist in the nation list), e.g. a city breaking free
+    breakaway: (from, tag, area, allyTag) => { const T = S.nations[tag], F = S.nations[from]; if (!T || !F?.alive) return 0; let k = 0;
+      for (const id of S.areas[area] || []) { const p = S.provinces[id]; if (p.own === from) { setOwner(S, id, tag); p.cores = [...new Set([...p.cores, tag])]; k++; } }
+      if (k) { T.alive = true; if (!S.provinces[T.capital] || S.provinces[T.capital].own !== tag) T.capital = provsOf(S, tag)[0];
+        if (allyTag && S.nations[allyTag]?.alive) { T.allies = [...new Set([...(T.allies || []), allyTag])]; S.nations[allyTag].allies = [...new Set([...(S.nations[allyTag].allies || []), tag])]; } }
+      return k; },
     prestige: (n, a) => { const x = N(n); x.prestige = Math.max(-100, Math.min(100, x.prestige + a)); },
     stab: (n, a) => { const x = N(n); x.stab = Math.max(-3, Math.min(3, x.stab + a)); },
     points: (n, c, a) => { N(n).pts[c] = Math.min(999, N(n).pts[c] + a); },

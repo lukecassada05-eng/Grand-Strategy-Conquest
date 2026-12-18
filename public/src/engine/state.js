@@ -93,7 +93,8 @@ export function createState(world, opts = {}) {
   }
   for (const d of world.nations) S.nations[d.tag] = makeNation(S, d);
   // forts: capitals level 2, some mountain/hill provinces level 1
-  for (const n of Object.values(S.nations)) S.provinces[n.capital].fort = 2;
+  for (const n of Object.values(S.nations)) S.provinces[n.capital].fort = 1; // capitals: level 1 (no zone of control)
+  // larger realms start with a castle (fort level 2, zone of control) in the capital
   for (const p of S.provinces) if (p && p.k === 'l' && p.own && !p.fort && (p.t === 'mountains' || (p.t === 'hills' && rng() < 0.3)) && p.d[0] + p.d[1] + p.d[2] >= 8) p.fort = 1;
   // areas
   S.areas = {}; for (const [k, a] of Object.entries(AREAS)) S.areas[k] = resolveArea(S, a);
@@ -101,6 +102,7 @@ export function createState(world, opts = {}) {
   buildTradeOrder(S);
   // institutions: none yet
   S.institutions = [];
+  S.riverX = riverCrossings(world);
   return S;
 }
 
@@ -113,4 +115,21 @@ export function buildTradeOrder(S) {
   S.tradeOut = outs;
   // next hop from node i towards node j
   S.tradeNext = N.map((_, i) => { const nx = {}; const q = [[i, null]], seen = new Set([i]); while (q.length) { const [c, first] = q.shift(); for (const o of outs[c]) if (!seen.has(o)) { seen.add(o); nx[o] = first ?? o; q.push([o, first ?? o]); } } return nx; });
+}
+
+// pairs of neighbouring land provinces split by a major river ("a-b", a<b): attacking across costs a die pip
+export function riverCrossings(world) {
+  const segs = [], G = 64, grid = new Map(), out = {};
+  for (const r of world.rivers || []) { if (r.r > 5) continue; for (let k = 2; k < r.p.length; k += 2) segs.push([r.p[k - 2], r.p[k - 1], r.p[k], r.p[k + 1]]); }
+  segs.forEach((sg, i) => { const x0 = Math.floor(Math.min(sg[0], sg[2]) / G), x1 = Math.floor(Math.max(sg[0], sg[2]) / G), y0 = Math.floor(Math.min(sg[1], sg[3]) / G), y1 = Math.floor(Math.max(sg[1], sg[3]) / G);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const k = x * 4096 + y; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); } });
+  const cross = (a, b, c, d) => { const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
+  for (const p of world.provinces) { if (!p || p.k !== 'l') continue;
+    for (const j of p.adj) { if (j <= p.id) continue; const q = world.provinces[j]; if (!q || q.k !== 'l' || Math.abs(p.c[0] - q.c[0]) > 400) continue;
+      const seen = new Set(); let hit = false;
+      const x0 = Math.floor(Math.min(p.c[0], q.c[0]) / G), x1 = Math.floor(Math.max(p.c[0], q.c[0]) / G), y0 = Math.floor(Math.min(p.c[1], q.c[1]) / G), y1 = Math.floor(Math.max(p.c[1], q.c[1]) / G);
+      for (let x = x0; x <= x1 && !hit; x++) for (let y = y0; y <= y1 && !hit; y++) for (const i of grid.get(x * 4096 + y) || []) { if (seen.has(i)) continue; seen.add(i); const sg = segs[i];
+        if (cross(p.c, q.c, [sg[0], sg[1]], [sg[2], sg[3]])) { hit = true; break; } }
+      if (hit) out[p.id + '-' + j] = 1; } }
+  return out;
 }

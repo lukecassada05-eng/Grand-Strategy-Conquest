@@ -66,7 +66,7 @@ export function moveArmy(S, a, dest) {
   // zone of control: an army next to a hostile fort cannot march on to another province next to the same fort
   if (!a.owner.startsWith('REB')) {
     S._hf ||= new Map(); const key = a.owner + ':' + S.day; let hf = S._hf.get(key);
-    if (!hf) { hf = new Set(); for (const p of S.provinces) if (p && p.k === 'l' && ((p.fort || 0) + (p.bld?.fort ? 1 : 0)) > 0 && typeof p.ctrl === 'string' && !p.ctrl.startsWith('REB') && atWarWith(S, a.owner, p.ctrl)) hf.add(p.id); if (S._hf.size > 400) S._hf.clear(); S._hf.set(key, hf); }
+    if (!hf) { hf = new Set(); for (const p of S.provinces) if (p && p.k === 'l' && projectsZoc(S, p) && typeof p.ctrl === 'string' && !p.ctrl.startsWith('REB') && atWarWith(S, a.owner, p.ctrl)) hf.add(p.id); if (S._hf.size > 400) S._hf.clear(); S._hf.set(key, hf); }
     if (hf.size) pass.zoc = (cur, nx) => { if (hf.has(nx) || S.provinces[cur].k !== 'l') return false; const ca = S.provinces[cur].adj; for (const j of S.provinces[nx].adj) if (hf.has(j) && ca.includes(j)) return true; return false; };
   }
   const path = findPath(S, a.loc, dest, pass);
@@ -87,7 +87,7 @@ export function militaryDay(S) {
     a.prog += speed(S, a);
     const next = S.provinces[a.path[0]], d = km(S.provinces[a.loc].ll, next.ll) * terrainCost(next.t);
     if (a.prog >= d) {
-      a.prog = 0; a.loc = a.path.shift(); if (S.provinces[a.loc].siege && S.provinces[a.loc].siege.by !== a.owner && !atWarWith(S, a.owner, S.provinces[a.loc].siege.by)) {}
+      a.prog = 0; a.from = a.loc; a.loc = a.path.shift(); a.arrived = S.day;
       if (!a.path.length) a.retreat = false;
     }
   }
@@ -112,7 +112,13 @@ const sameSide = (S, x, y) => x === y || (x && y && friendsOf(S, x).has(y) && !a
 function hostileToSide(S, a, b, side) { const other = side === 'A' ? b.D : b.A; return other.some(id => S.armies[id] && atWarWith(S, a.owner, S.armies[id].owner)); }
 
 function startBattle(S, loc, att, def, list) {
-  const b = { id: S.nextId++, loc, A: [att.id], D: [def.id], day: 0, roll: [0, 0], phase: 'fire', start: { A: 0, D: 0 } };
+  // whoever holds the fort here (or arrived first) defends
+  const p = S.provinces[loc];
+  if (fortLevel(S, p) && sameSide(S, p.ctrl, att.owner) && !sameSide(S, p.ctrl, def.owner)) [att, def] = [def, att];
+  else if ((att.arrived || 0) < (def.arrived || 0) && !fortLevel(S, p)) [att, def] = [def, att];
+  const recent = att.arrived >= S.day - 1;
+  const cross = recent && att.from != null ? (S.provinces[att.from]?.k === 's' ? 2 : (S.riverX || {})[Math.min(att.from, loc) + '-' + Math.max(att.from, loc)] ? 1 : 0) : 0;
+  const b = { id: S.nextId++, loc, A: [att.id], D: [def.id], day: 0, roll: [0, 0], phase: 'fire', start: { A: 0, D: 0 }, cross };
   for (const x of list) { if (x === att || x === def || x.battle || x.retreat) continue; if (sameSide(S, x.owner, att.owner) && atWarWith(S, x.owner, def.owner)) b.A.push(x.id); else if (sameSide(S, x.owner, def.owner) && atWarWith(S, x.owner, att.owner)) b.D.push(x.id); }
   for (const id of [...b.A, ...b.D]) { S.armies[id].battle = b.id; S.armies[id].path = []; }
   b.start.A = b.A.reduce((s, id) => s + menOf(S.armies[id]), 0); b.start.D = b.D.reduce((s, id) => s + menOf(S.armies[id]), 0);
@@ -141,7 +147,7 @@ function battleDay(S, b) {
   if (!A.front.length || !D.front.length) return endBattle(S, b, !A.front.length ? 'D' : 'A');
   if ((b.day - 1) % 3 === 0) { b.phase = ((b.day - 1) / 3) % 2 === 0 ? 'fire' : 'shock'; b.roll = [S.rng.dice(), S.rng.dice()]; }
   const p = S.provinces[b.loc];
-  const terrain = p.t === 'mountains' ? 2 : ['hills', 'forest', 'jungle', 'marsh'].includes(p.t) ? 1 : 0;
+  const terrain = (p.t === 'mountains' ? 2 : ['hills', 'forest', 'woods', 'jungle', 'marsh'].includes(p.t) ? 1 : 0) + (b.cross || 0); // river −1, landing from the sea −2
   const hitA = damage(S, A, D, b.roll[0] - Math.max(0, terrain - (A.general?.man || 0) + (D.general?.man || 0)) + (A.general?.[b.phase] || 0) - (D.general?.[b.phase] || 0) * 0.5, b.phase);
   const hitD = damage(S, D, A, b.roll[1] + (D.general?.[b.phase] || 0) - (A.general?.[b.phase] || 0) * 0.5, b.phase);
   apply(D, hitA, A.st.morale); apply(A, hitD, D.st.morale);
@@ -226,25 +232,56 @@ function siegeDay(S) {
   }
   for (const [loc, list] of occupiers) {
     const p = S.provinces[loc]; const men = list.reduce((s, a) => s + menOf(a), 0);
-    const fort = p.fort + (p.bld.fort ? 1 : 0) + (p.own && S.nations[p.own] ? mod(S.nations[p.own], 'fort') : 0);
-    if (men < 1000 * (fort + 1)) continue;
-    if (!p.siege || p.siege.by !== list[0].owner) p.siege = { by: list[0].owner, days: 0, progress: 0 };
-    p.siege.days++;
-    const need = fort === 0 ? 15 : 30;
-    if (p.siege.days % need === 0) {
-      const art = list.reduce((s, a) => s + a.regs.filter(r => r.type === 'art').length, 0);
-      const by = S.nations[list[0].owner];
-      const momentum = (by ? mod(by, 'siege') : 0) + list.reduce((s, a) => Math.max(s, (a.general?.siege || 0) * 0.03), 0);
-      const chance = fort === 0 ? 1 : Math.min(0.8, 0.1 + 0.08 * p.siege.progress + 0.03 * Math.min(art, 12) / fort + momentum - 0.03 * fort + (blockaded(S, p, list[0].owner) ? 0.08 : 0));
-      p.siege.progress++;
-      if (S.rng() < chance) {
-        const owner = list[0].owner; const newCtrl = friendsOf(S, owner).has(p.own) && !owner.startsWith('REB') ? p.own : owner;
-        setCtrl(S, loc, newCtrl); p.siege = null; if (owner.startsWith('REB')) { p.revolt = list[0].rebel || { type: 'peasant' }; p.rebelMonths = 0; }
-        if (p.own === S.player || owner === S.player) log(S, `${p.name} ${newCtrl === p.own ? 'liberated' : 'occupied'} by ${S.nations[owner]?.name || 'rebels'}.`, owner);
-      }
-    }
+    const fort = fortLevel(S, p);
+    if (men < 1000 * Math.max(1, fort)) continue; // too few men to invest the fort
+    const owner = list[0].owner, by = S.nations[owner], def = S.nations[p.own];
+    if (!p.siege || p.siege.by !== owner) p.siege = { by: owner, days: 0, progress: 0, status: 0, breach: 0, log: [] };
+    const sg = p.siege; sg.days++;
+    const capture = () => { const newCtrl = friendsOf(S, owner).has(p.own) && !owner.startsWith('REB') ? p.own : owner;
+      setCtrl(S, loc, newCtrl); p.siege = null; if (owner.startsWith('REB')) { p.revolt = list[0].rebel || { type: 'peasant' }; p.rebelMonths = 0; }
+      if (p.own === S.player || owner === S.player) log(S, `${p.name} ${newCtrl === p.own ? 'liberated' : 'occupied'} by ${S.nations[owner]?.name || 'rebels'}.`, owner); };
+    if (fort === 0) { if (sg.days >= 15) capture(); continue; }
+    // a siege phase every 30 days, faster with siege ability, slower against stout defenders
+    const interval = Math.max(10, Math.round(Math.min(30, 15 * fort) / (1 + (by ? mod(by, 'siege') : 0)) * (1 + (def ? mod(def, 'fortDefense') : 0))));
+    if (sg.days % interval) continue;
+    sg.progress++;
+    const art = list.reduce((s, a) => s + a.regs.filter(r => r.type === 'art').length, 0);
+    const artBonus = art ? Math.min(5, Math.ceil(art / fort)) : 0;
+    const gen = list.reduce((s, a) => Math.max(s, a.general?.siege || 0), 0);
+    const coastal = p.coast && !blockaded(S, p, owner) ? -2 : 0;
+    const die = 1 + Math.floor(S.rng() * 14);
+    const total = die + sg.status + gen + artBonus - fort + coastal + sg.breach * 3 + (S.historyMode !== 'free' && by?.ai?.momentum ? 1 : 0);
+    let what;
+    if (total >= 20) { what = 'surrender'; capture(); }
+    else if (die <= 4 && total < 12) { what = 'disease'; for (const a of list) for (const r of a.regs) r.str *= 0.95; }
+    else if (total >= 14) { sg.breach = Math.min(3, sg.breach + 1); sg.status += 1; what = 'breach'; }
+    else if (total >= 12) { sg.status += total - 10; what = total === 12 ? 'supplies shortage' : 'water shortage'; }
+    else { sg.status += 1; what = 'status quo'; } // the noose tightens a little every phase
+    if (p.siege) { sg.last = { die, total, what, artBonus, gen, coastal }; if (owner === S.player || p.own === S.player) sg.log = [...(sg.log || []).slice(-5), `Day ${sg.days}: rolled ${die}, total ${total} — ${what}`]; }
+    // the AI storms a breached fort when it has the men
+    if (p.siege && by && owner !== S.player && sg.breach >= 2 && men > fort * 6000) assault(S, p, list);
   }
-  for (const p of S.provinces) if (p && p.siege && !occupiers.has(p.id)) p.siege = null;
+  // a siege survives a relief battle as long as the besiegers are still in the province
+  for (const p of S.provinces) if (p && p.siege && !occupiers.has(p.id) && !Object.values(S.armies).some(a => a.loc === p.id && a.owner === p.siege.by && !a.retreat)) p.siege = null;
+}
+
+// ---------- forts ----------
+// level: 1 for a capital (no zone of control); a fortress building adds 2 / 4 / 6 / 8 with military technology
+export function fortLevel(S, p) {
+  if (!p || p.k !== 'l' || p.mothball) return 0;
+  const n = S.nations[p.own]; const t = n ? n.tech.mil : 0;
+  const bld = p.bld?.fort ? (t >= 24 ? 8 : t >= 19 ? 6 : t >= 14 ? 4 : 2) : 0;
+  return (p.fort || 0) + bld + (n && bld ? Math.floor(mod(n, 'fort')) : 0);
+}
+export const projectsZoc = (S, p) => fortLevel(S, p) >= 2;
+// storm the walls after a breach: costly, faster than waiting
+export function assault(S, p, list) {
+  const sg = p.siege; if (!sg || !sg.breach) return 'The walls must be breached first';
+  const fort = fortLevel(S, p), men = list.reduce((s, a) => s + menOf(a), 0);
+  for (const a of list) for (const r of a.regs) if (r.type === 'inf') r.str *= 0.8;
+  const chance = Math.min(0.9, 0.15 + 0.15 * sg.breach + men / (fort * 20000));
+  if (S.rng() < chance) { sg.status = 99; sg.days = sg.days - (sg.days % 30) + 29; return null; } // falls on the next phase
+  sg.breach = Math.max(0, sg.breach - 1); return 'The assault was thrown back';
 }
 
 // ---------- supply ----------
@@ -252,7 +289,8 @@ function siegeDay(S) {
 export function supplyLimit(S, p, tag) {
   const t = p.t, tf = t === 'mountains' ? 0.7 : t === 'desert' || t === 'tundra' ? 0.6 : t === 'farmlands' ? 1.3 : t === 'grasslands' ? 1.1 : ['hills', 'forest', 'marsh', 'jungle'].includes(t) ? 0.85 : 1;
   const friendly = p.own === tag || p.ctrl === tag || (p.own && S.nations[tag]?.allies?.includes(p.own));
-  return Math.max(4, Math.round((5 + devOf(p) * 0.75) * tf * (friendly ? 1.4 : 1)));
+  const n = S.nations[tag];
+  return Math.max(4, Math.round((5 + devOf(p) * 0.75) * tf * (friendly ? 1.4 : 1) * (1 + (n ? mod(n, 'supplyLimit') + n.tech.mil * 0.01 : 0))));
 }
 function stackLoad(S) { const m = new Map(); for (const a of Object.values(S.armies)) { const k = a.loc + ':' + a.owner; m.set(k, (m.get(k) || 0) + a.regs.length); } return m; }
 
@@ -270,6 +308,7 @@ export function militaryMonth(S) {
     const supply = atSea ? 999 : supplyLimit(S, p, a.owner), load = (S._load ||= stackLoad(S)).get(a.loc + ':' + a.owner) || a.regs.length;
     const over = Math.max(0, load - supply) / Math.max(1, supply);
     let attr = (atSea ? 0.01 : (friendly ? 0 : 0.01) + (over > 0 ? Math.min(0.04, 0.005 + over * 0.02) : 0)) * Math.max(0, 1 + mod(n, 'attrition'));
+    if (!atSea && p.siege && p.siege.by === a.owner) attr = Math.max(attr, 0.01); // siege attrition
     a.attrition = attr;
     for (const r of a.regs) {
       r.str *= 1 - attr;

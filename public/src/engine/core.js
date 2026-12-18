@@ -31,7 +31,7 @@ export function setOwner(S, pid, tag) {
   if (tag) { if (!S.byOwner.has(tag)) S.byOwner.set(tag, new Set()); S.byOwner.get(tag).add(pid); }
   p.own = tag; p.ctrl = tag; p.siege = null; p.coreProgress = null; p.colony = null;
   p.claims = p.claims.filter(c => c !== tag);
-  if (tag && !p.cores.includes(tag)) p.coreProgress = { tag, months: 0 };
+  if (tag && !p.cores.includes(tag) && tag !== S.player) p.coreProgress = { tag, months: 0 }; // the AI cores automatically; the player chooses (Unrest panel)
   markDirty(S, pid);
   if (old) checkDeath(S, old);
 }

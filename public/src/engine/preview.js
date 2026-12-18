@@ -11,12 +11,12 @@ const FX_NAMES = {
   coreTime: 'Core-creation time', stabCost: 'Stability cost', infantry: 'Infantry combat ability', cavalry: 'Cavalry combat ability',
   artillery: 'Artillery combat ability', movement: 'Movement speed', attrition: 'Attrition', reinforce: 'Reinforcement speed',
   warExhaustion: 'Monthly war exhaustion', missionary: 'Missionary strength', prestigeYearly: 'Yearly prestige', diploRep: 'Diplomatic reputation',
-  allies: 'Alliance slots', colonistGrowth: 'Colony growth', admPts: 'Monthly ADM', dipPts: 'Monthly DIP', milPts: 'Monthly MIL', generalPips: 'General skill',
+  allies: 'Alliance slots', merchants: 'Merchants', navalForceLimit: 'Naval force limit', shipCost: 'Ship cost', navalMorale: 'Naval combat and morale', ideaCost: 'Idea cost', embraceCost: 'Institution embrace cost', warscoreCost: 'Province warscore cost', annexCost: 'Diplomatic annexation cost', vassalIncome: 'Income from vassals', iaGrowth: 'Imperial authority growth', steering: 'Trade steering', supplyLimit: 'Supply limit', fortDefense: 'Fort defence', govCap: 'Governing capacity', inflationReduction: 'Yearly inflation reduction', mercCost: 'Mercenary cost', coreCost: 'Core-creation cost', fortMaint: 'Fort maintenance', holyWar: 'Holy war on any heretic or heathen neighbour', estateLoyalty: 'Estate loyalty', mandateGrowth: 'Mandate growth', improveRelations: 'Improve relations', papalInfluence: 'Yearly papal influence', absolutism: 'Yearly absolutism', states: 'States', tariffs: 'Tariffs', colonistGrowth: 'Colony growth', admPts: 'Monthly ADM', dipPts: 'Monthly DIP', milPts: 'Monthly MIL', generalPips: 'General skill',
 };
-const BAD_WHEN_UP = new Set(['unrest', 'ae', 'techCost', 'interest', 'devCost', 'buildCost', 'advisorCost', 'upkeep', 'recruitCost', 'coreTime', 'stabCost', 'attrition', 'warExhaustion']);
+const BAD_WHEN_UP = new Set(['ideaCost', 'embraceCost', 'warscoreCost', 'annexCost', 'mercCost', 'coreCost', 'fortMaint', 'shipCost', 'unrest', 'ae', 'techCost', 'interest', 'devCost', 'buildCost', 'advisorCost', 'upkeep', 'recruitCost', 'coreTime', 'stabCost', 'attrition', 'warExhaustion']);
 export function fxText(fx) {
   return Object.entries(fx).filter(([, v]) => v).map(([k, v]) => {
-    const pct = Math.abs(v) < 1 && !['unrest', 'colonists', 'fort', 'forceLimit', 'colonialRange', 'allies', 'admPts', 'dipPts', 'milPts', 'generalPips', 'diploRep', 'prestigeYearly'].includes(k);
+    const pct = Math.abs(v) < 1 && !['unrest', 'colonists', 'fort', 'forceLimit', 'colonialRange', 'allies', 'admPts', 'dipPts', 'milPts', 'generalPips', 'diploRep', 'prestigeYearly', 'merchants', 'navalForceLimit', 'holyWar', 'estateLoyalty', 'papalInfluence', 'states', 'inflationReduction', 'absolutism'].includes(k);
     const val = pct ? `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%` : `${v > 0 ? '+' : '−'}${Math.abs(Math.round(v * 10) / 10)}`;
     return { text: `${FX_NAMES[k] || k} ${val}`, good: (v > 0) !== BAD_WHEN_UP.has(k) };
   });

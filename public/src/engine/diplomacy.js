@@ -20,6 +20,7 @@ export function casusBelli(S, att, def) {
   if (S.coalitions[def]?.includes(att) || S.coalitions[att]?.includes(def)) return 'coalition';
   const holy = { catholic: 'christian', orthodox: 'christian', protestant: 'christian', reformed: 'christian', coptic: 'christian', sunni: 'muslim', shiite: 'muslim' };
   if (holy[A.rel] && holy[B.rel] && holy[A.rel] !== holy[B.rel]) return 'holy_war';
+  if (mod(A, 'holyWar') > 0 && A.rel !== B.rel && distTags(S, att, def) < 900) return 'holy_war'; // Deus Vult
   if (A.gov === 'tribal' && B.gov !== 'tribal' && A.techGroup === 'nomadic') return 'nomad';
   if (A.subjectOf === null && A.techGroup === 'western' && ['north_american', 'mesoamerican', 'andean', 'sub_saharan'].includes(B.techGroup) && S.date.y > 1490) return 'colonial';
   return null;
@@ -99,7 +100,7 @@ export function buildDemand(S, w, winnerSide, budget) {
     const to = occ ? p.ctrl : [leader, ...win].find(x => p.claims.includes(x) || p.cores.includes(x) || p.adj.some(j => S.provinces[j].own === x));
     if (!to) continue;
     const want = (p.claims.includes(to) ? 3 : 0) + (p.cores.includes(to) ? 4 : 0) + (p.adj.some(j => S.provinces[j].own === to) ? 2 : 0) + devOf(p) / 10 + (occ ? 1 : 0);
-    cands.push({ id, to, want, cost: Math.round(provinceCost(S, p, loserDev) * (occ ? 1 : 1.5)) });
+    cands.push({ id, to, want, cost: Math.max(1, Math.round(provinceCost(S, p, loserDev) * (occ ? 1 : 1.5) * (1 + mod(S.nations[leader] || { mods: [] }, 'warscoreCost')))) });
   }
   cands.sort((a, b) => b.want / b.cost - a.want / a.cost);
   const out = []; let cost = 0;

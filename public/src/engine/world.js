@@ -6,7 +6,7 @@ import { alive, areaShare, addMod, log, provsOf, setOwner, devOf, isLand, distTa
 import { makeNation, newRuler, resolveArea } from './state.js';
 import { newArmy } from './military.js';
 import { declareWar, emperorElection } from './diplomacy.js';
-import { hreSuccession } from './realms.js';
+import { hreSuccession, news } from './realms.js';
 
 export function rankGreatPowers(S) {
   const list = alive(S).filter(n => !n.subjectOf);
@@ -73,9 +73,11 @@ export function historyYear(S) {
 export function spawnsYear(S) {
   for (const sp of SPAWNS) {
     if (S.date.y < sp.year || S.flags['spawn_' + sp.tag]) continue;
+    let from = sp.from;
+    if (sp.cond) { if (S.date.y > sp.until) { S.flags['spawn_' + sp.tag] = true; continue; } const r = sp.cond(S); if (!r) continue; from = r; }
     S.flags['spawn_' + sp.tag] = true;
     if (S.historyMode === 'free' && S.rng() < 0.5) continue;
-    const ids = resolveArea(S, sp.area).filter(id => S.provinces[id].own && (!sp.from || sp.from.includes(S.provinces[id].own)));
+    const ids = resolveArea(S, sp.area).filter(id => S.provinces[id].own && (!from || from.includes(S.provinces[id].own)));
     if (!ids.length) continue;
     ids.sort((a, b) => devOf(S.provinces[b]) - devOf(S.provinces[a]));
     const take = ids.slice(0, Math.max(1, Math.ceil(ids.length * 0.4)));
@@ -92,6 +94,7 @@ export function spawnsYear(S) {
     const size = Math.max(sp.army, Math.round(enemyRegs * 0.9));
     newArmy(S, sp.tag, take[0], Array.from({ length: size }, (_, i) => ({ type: i % 4 === 3 ? 'cav' : i % 8 === 6 && n.tech.mil >= 7 ? 'art' : 'inf', str: 1000, morale: 5 })));
     addMod(S, n, 'Rising Power', 240, { morale: 0.2, discipline: 0.05, ae: -0.5 });
+    if (sp.tag === 'NED') { for (const id of take) S.provinces[id].r = 'protestant'; news(S, 'The Dutch Revolt', `The provinces of the Low Countries have risen against ${[...victims].map(v => S.nations[v]?.name).join(' and ')} and proclaimed the Republic of the Netherlands.`, 'NED'); }
     log(S, `${sp.name} has risen in ${S.provinces[take[0]].name}!`, sp.tag, true);
     for (const v of victims) if (S.nations[v]?.alive) { declareWar(S, sp.tag, v, 'independence'); }
   }
