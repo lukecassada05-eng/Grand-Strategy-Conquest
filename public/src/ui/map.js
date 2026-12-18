@@ -2,6 +2,7 @@
 // political colours lit by real relief, painted terrain, shallow coastal water, rivers and lakes,
 // strong country borders with an inner shadow, faint province borders, curved nation names.
 import { devOf, atWarWith } from '../engine/core.js';
+import { fortLevel } from '../engine/military.js';
 
 const DEEP = [40, 78, 104], SHALLOW = [66, 116, 136], COAST = [22, 44, 58], RIVER = 'rgba(62,108,134,0.95)';
 const RELIGION = { catholic: [214, 190, 92], protestant: [72, 112, 192], reformed: [92, 160, 200], orthodox: [152, 84, 172], coptic: [120, 160, 200], sunni: [58, 140, 72], shiite: [38, 104, 62], hindu: [220, 122, 44], buddhist: [232, 182, 64], confucian: [202, 82, 82], shinto: [230, 122, 140], animist: [130, 100, 70], nahuatl: [120, 160, 60], mesoamerican: [90, 150, 120], inti: [210, 150, 60] };
@@ -307,7 +308,7 @@ export class MapView {
     for (const p of S.provinces) if (p && p.siege) { const [x, y] = proj(p.c[0], p.c[1]); ctx.fillStyle = 'rgba(30,20,18,0.85)'; ctx.fillRect(x - 15 * d, y + 12 * d, 30 * d, 5 * d); ctx.fillStyle = '#c9a24b'; ctx.fillRect(x - 14 * d, y + 13 * d, Math.min(28, 28 * p.siege.progress / 6) * d, 3 * d); }
     // forts (towers) when zoomed in
     if (v.z >= 1.6) {
-      for (const p of S.provinces) { if (!p || p.k !== 'l') continue; const lv = (p.fort || 0) + (p.bld?.fort ? 1 : 0); if (!lv) continue;
+      for (const p of S.provinces) { if (!p || p.k !== 'l') continue; const lv = fortLevel(S, p); if (lv < 2) continue;
         const [x, y] = proj(p.c[0] + 6, p.c[1] - 7); if (x < -20 || y < -20 || x > canvas.width + 20 || y > canvas.height + 20) continue;
         const s = d * Math.min(1.4, 0.6 + v.z * 0.15); ctx.fillStyle = p.siege ? '#c0473a' : 'rgba(40,30,26,0.92)'; ctx.strokeStyle = '#d9c79c'; ctx.lineWidth = s * 0.8;
         ctx.beginPath(); ctx.moveTo(x - 5 * s, y + 5 * s); ctx.lineTo(x - 5 * s, y - 4 * s); ctx.lineTo(x - 3 * s, y - 4 * s); ctx.lineTo(x - 3 * s, y - 2 * s); ctx.lineTo(x - 1 * s, y - 2 * s); ctx.lineTo(x - 1 * s, y - 4 * s); ctx.lineTo(x + 1 * s, y - 4 * s); ctx.lineTo(x + 1 * s, y - 2 * s); ctx.lineTo(x + 3 * s, y - 2 * s); ctx.lineTo(x + 3 * s, y - 4 * s); ctx.lineTo(x + 5 * s, y - 4 * s); ctx.lineTo(x + 5 * s, y + 5 * s); ctx.closePath(); ctx.fill(); ctx.stroke();
