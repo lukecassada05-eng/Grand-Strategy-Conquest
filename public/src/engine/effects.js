@@ -1,5 +1,6 @@
 // Effect helpers handed to event/mission scripts (the "E" argument).
-import { addMod, log, provsOf, atWarWith, setOwner, alive, areaShare, devOf } from './core.js';
+import { addMod, log, provsOf, atWarWith, setOwner, alive, areaShare, devOf, opinion, atWar } from './core.js';
+import { takeMandate } from './realms.js';
 import { integrate } from './diplomacy.js';
 
 export function makeEffects(S) {
@@ -17,6 +18,13 @@ export function makeEffects(S) {
     devCapital: (n, a) => { const p = S.provinces[N(n).capital]; p.d[1] = Math.max(1, p.d[1] + a); },
     exists: t => !!S.nations[t]?.alive,
     atWarWith: (a, b) => atWarWith(S, a, b),
+    atWar: n => atWar(S, N(n).tag),
+    opinion: (a, b) => opinion(S, a, b),
+    takeMandate: n => takeMandate(S, N(n)),
+    moveCapital: (n, area) => { const x = N(n); const id = (S.areas[area] || []).find(i => S.provinces[i].own === x.tag); if (id != null) x.capital = id; },
+    endWar: (a, b) => { const w = S.wars.find(w => (w.att.includes(a) && w.def.includes(b)) || (w.att.includes(b) && w.def.includes(a))); if (w) { S.wars = S.wars.filter(x => x !== w); for (const t of [...w.att, ...w.def]) for (const u of [...w.att, ...w.def]) if (S.nations[t]) S.nations[t].truces[u] = S.day + 365 * 5; S._c = null; } },
+    claimArea: (n, area) => { const x = N(n); for (const id of S.areas[area] || []) { const p = S.provinces[id]; if (p.own !== x.tag && !p.claims.includes(x.tag)) p.claims.push(x.tag); } },
+    imperialAuthority: d => { if (S.hre) S.hre.ia = Math.max(0, Math.min(100, S.hre.ia + d)); },
     owns: (n, area, pct = 0.8) => areaShare(S, N(n).tag, area) >= pct,
     isUnionJunior: (junior, senior) => S.nations[junior]?.alive && S.nations[junior].subjectOf === senior && S.nations[junior].subjectType === 'union',
     independence: n => { const x = N(n); const o = x.subjectOf; x.subjectOf = null; x.subjectType = null; log(S, `${x.name} has broken free of ${S.nations[o]?.name}.`, x.tag, true); },

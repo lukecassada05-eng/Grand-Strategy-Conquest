@@ -6,6 +6,7 @@ import { alive, areaShare, addMod, log, provsOf, setOwner, devOf, isLand, distTa
 import { makeNation, newRuler, resolveArea } from './state.js';
 import { newArmy } from './military.js';
 import { declareWar, emperorElection } from './diplomacy.js';
+import { hreSuccession } from './realms.js';
 
 export function rankGreatPowers(S) {
   const list = alive(S).filter(n => !n.subjectOf);
@@ -39,7 +40,7 @@ export function rulersMonth(S) {
     if (S.rng() < p) {
       n.ruler = newRuler(S, n); n.ruler.age = 15 + S.rng.int(20);
       if (n.tag === S.player) S.popups.push({ type: 'info', title: 'The Ruler is Dead', text: `${r.name} has died. Long live ${n.ruler.name}! (${n.ruler.adm}/${n.ruler.dip}/${n.ruler.mil})` });
-      if (n.emperor) emperorElection(S);
+      if (n.emperor && hreSuccession(S)) emperorElection(S);
       // unions may break when the senior ruler dies
       for (const j of alive(S)) if (j.subjectOf === n.tag && j.subjectType === 'union' && S.rng() < 0.15 && j.tag !== S.player) { j.subjectOf = null; j.subjectType = null; log(S, `The union between ${n.name} and ${j.name} has broken.`, j.tag, true); }
     }

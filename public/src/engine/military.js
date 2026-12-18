@@ -4,6 +4,7 @@ import { CONFIG } from '../data/config.js';
 import { km, findPath } from './util.js';
 import { devOf, isLand, mod, log, setCtrl, atWarWith, enemiesOf, friendsOf, provsOf } from './core.js';
 import { addWarScore } from './diplomacy.js';
+import { rebelKind } from './realms.js';
 
 const C = CONFIG.military;
 
@@ -28,7 +29,7 @@ export const canRecruit = (n, type) => type !== 'art' || n.tech.mil >= 7;
 export function newArmy(S, owner, loc, regs) {
   const id = S.nextId++;
   const a = { id, owner, loc, path: [], prog: 0, regs, retreat: false, battle: null, next: 0 };
-  S.armies[id] = a; return a;
+  S.armies[id] = a; S._agg = null; return a;
 }
 export function recruit(S, n, pid, type, count = 1) {
   const cost = C.cost[type] * count * (1 + n.inflation) * (1 + mod(n, 'recruitCost'));
@@ -38,7 +39,7 @@ export function recruit(S, n, pid, type, count = 1) {
   const st = unitStats(n);
   const regs = Array.from({ length: count }, () => ({ type, str: 1000, morale: st.morale * 0.5 }));
   let a = Object.values(S.armies).find(x => x.owner === n.tag && x.loc === pid && !x.battle && !x.path.length);
-  if (a) a.regs.push(...regs); else a = newArmy(S, n.tag, pid, regs);
+  if (a) a.regs.push(...regs); else a = newArmy(S, n.tag, pid, regs); S._agg = null;
   return a;
 }
 export const menOf = a => a.regs.reduce((s, r) => s + r.str, 0);
@@ -228,7 +229,7 @@ function siegeDay(S) {
       p.siege.progress++;
       if (S.rng() < chance) {
         const owner = list[0].owner; const newCtrl = friendsOf(S, owner).has(p.own) && !owner.startsWith('REB') ? p.own : owner;
-        setCtrl(S, loc, newCtrl); p.siege = null;
+        setCtrl(S, loc, newCtrl); p.siege = null; if (owner.startsWith('REB')) { p.revolt = list[0].rebel || { type: 'peasant' }; p.rebelMonths = 0; }
         if (p.own === S.player || owner === S.player) log(S, `${p.name} ${newCtrl === p.own ? 'liberated' : 'occupied'} by ${S.nations[owner]?.name || 'rebels'}.`, owner);
       }
     }
@@ -271,10 +272,12 @@ export function militaryMonth(S) {
     if (!isLand(p) || !p.own || p.unrest < 5 || p.colony) continue;
     if (S.rng() < (p.unrest - 4) * 0.004) {
       const tag = 'REB:' + p.own; const size = Math.max(2, Math.round(devOf(p) / 3));
-      newArmy(S, tag, p.id, Array.from({ length: size }, () => ({ type: 'inf', str: 1000, morale: 2.5 })));
-      if (p.own === S.player) S.popups.push({ type: 'info', title: 'Revolt!', text: `Rebels have risen in ${p.name} (${size}k men).` });
+      const kind = rebelKind(S, p);
+      newArmy(S, tag, p.id, Array.from({ length: size }, () => ({ type: 'inf', str: 1000, morale: 2.5 }))).rebel = kind;
+      const what = kind.type === 'separatist' ? `Separatists who want to restore ${S.nations[kind.tag]?.name}` : kind.type === 'pretender' ? 'Supporters of a pretender to the throne' : 'Peasant rebels';
+      if (p.own === S.player) S.popups.push({ type: 'info', title: 'Revolt!', text: `${what} have risen in ${p.name} (${size}k men). If they hold the capital or a third of the realm for six months, the pretender takes the throne; separatists who hold land for a year break away.` });
     }
   }
   // rebel-held provinces: owner loses stability over time; rebels dissolve if province has been held long
-  for (const p of S.provinces) if (isLand(p) && p.ctrl && p.ctrl.startsWith && p.ctrl.startsWith('REB')) { p.rebelMonths = (p.rebelMonths || 0) + 1; if (p.rebelMonths > 24) { setCtrl(S, p.id, p.own); p.rebelMonths = 0; const n = S.nations[p.own]; if (n) { n.stab = Math.max(-3, n.stab - 1); n.prestige -= 5; } } }
+  for (const p of S.provinces) if (isLand(p) && p.ctrl && p.ctrl.startsWith && p.ctrl.startsWith('REB')) { p.rebelMonths = (p.rebelMonths || 0) + 1; if (p.rebelMonths > 36 && p.revolt?.type !== 'separatist') { setCtrl(S, p.id, p.own); p.rebelMonths = 0; const n = S.nations[p.own]; if (n) { n.stab = Math.max(-3, n.stab - 1); n.prestige -= 5; } } }
 }

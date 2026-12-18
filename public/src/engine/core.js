@@ -4,7 +4,7 @@ import { fmtDate, km } from './util.js';
 export const devOf = p => p.d[0] + p.d[1] + p.d[2];
 export const isLand = p => p && p.k === 'l';
 // per-tick caches (dropped whenever wars/nations change)
-export function invalidate(S) { S._c = null; }
+export function invalidate(S) { S._c = null; S._agg = null; }
 function cache(S) {
   if (S._c) return S._c;
   const pairs = new Set(), friends = new Map(), enemies = new Map();
@@ -26,6 +26,7 @@ export const countOf = (S, tag) => (S.byOwner.get(tag)?.size || 0);
 export function setOwner(S, pid, tag) {
   const p = S.provinces[pid], old = p.own;
   if (old === tag) return;
+  p.since = S.day;
   if (old) S.byOwner.get(old)?.delete(pid);
   if (tag) { if (!S.byOwner.has(tag)) S.byOwner.set(tag, new Set()); S.byOwner.get(tag).add(pid); }
   p.own = tag; p.ctrl = tag; p.siege = null; p.coreProgress = null; p.colony = null;
@@ -90,14 +91,24 @@ export function opinion(S, a, b) {
   if (B.rank && B.rank <= 8 && (!A.rank || A.rank > 8)) o -= 10;
   if (B.rank === 1 && A.rank && A.rank <= 8) o -= 25;
   if (A.marriages?.includes(b)) o += 25;
+  if (B.excommunicated && A.rel === 'catholic') o -= 40;
+  if (A.insulted?.[b] > (S.day || 0)) o -= 50;
+  o += A.gifts?.[b] || 0;
   o += (A.improved?.[b] || 0) * 0.5;
   return o;
 }
 
 // military strength estimate (thousands of "effective" men)
+// per-tag army totals, rebuilt when armies change (S._agg is cleared every tick and on recruitment)
+export function armyAgg(S) {
+  if (S._agg) return S._agg;
+  const m = new Map();
+  for (const a of Object.values(S.armies)) { let e = m.get(a.owner); if (!e) m.set(a.owner, e = { str: 0, inf: 0, cav: 0, art: 0, merc: 0 }); for (const r of a.regs) { e.str += r.str / 1000; e[r.type]++; if (r.merc) e.merc++; } }
+  return (S._agg = m);
+}
 export function armyStrength(S, tag) {
   const n = S.nations[tag]; if (!n) return 0;
-  let s = 0; for (const a of Object.values(S.armies)) if (a.owner === tag) for (const r of a.regs) s += r.str / 1000;
+  const s = armyAgg(S).get(tag)?.str || 0;
   return s * (1 + 0.06 * n.tech.mil) * (1 + mod(n, 'morale') + mod(n, 'discipline'));
 }
 export function potentialStrength(S, tag) { // armies + manpower that could be raised

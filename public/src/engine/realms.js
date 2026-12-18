@@ -1,0 +1,155 @@
+// Great institutions of the world: the Holy Roman Empire, the Papacy, the Mandate of Heaven,
+// and what happens when rebels win (pretenders take the throne, separatists break away).
+import { alive, log, addMod, provsOf, devOf, setOwner, setCtrl, atWar, atWarWith, opinion, invalidate, areaShare, isLand } from './core.js';
+import { newRuler } from './state.js';
+
+// ================= Holy Roman Empire =================
+export const HRE_REFORMS = [
+  { id: 'diet', name: 'Imperial Diet', text: 'Members: unrest −1. Emperor: diplomatic reputation +1.', member: { unrest: -1 }, emperor: { diploRep: 1 } },
+  { id: 'penny', name: 'Common Penny', text: 'Emperor: tax income +10%, force limit +5.', emperor: { tax: 0.1, forceLimit: 5 } },
+  { id: 'court', name: 'Imperial Chamber Court', text: 'Members: stability cost −10%. Princes may no longer seize each other\'s land without the Emperor.', member: { stabCost: -0.1 } },
+  { id: 'peace', name: 'Perpetual Public Peace', text: 'Members can no longer declare war on each other.', member: { unrest: -1 } },
+  { id: 'circles', name: 'Imperial Circles', text: 'Members: manpower +10%. Emperor: force limit +10.', member: { manpower: 0.1 }, emperor: { forceLimit: 10 } },
+  { id: 'hereditary', name: 'Hereditary Emperorship', text: 'The imperial title no longer goes to election; it stays with the current dynasty.', emperor: { prestigeYearly: 1 } },
+  { id: 'renovatio', name: 'Renewal of the Empire', text: 'Every prince becomes a vassal of the Emperor. The Empire becomes one realm.', emperor: { morale: 0.1 } },
+];
+export const hreMembers = S => alive(S).filter(n => n.hre);
+export const emperorOf = S => alive(S).find(n => n.emperor);
+export const hreHas = (S, id) => S.hre?.reforms.includes(id);
+
+export function hreMonth(S) {
+  S.hre ||= { ia: 30, reforms: [] };
+  if (S.hre.dissolved) return;
+  const emp = emperorOf(S), mem = hreMembers(S);
+  if (!emp) return;
+  // imperial authority: grows in peace, shrinks when princes fight each other or the Emperor is not Catholic
+  let d = 0.12 + Math.min(0.15, mem.length * 0.002);
+  let iw = 0; for (const w of S.wars) if (w.att.some(t => S.nations[t]?.hre) && w.def.some(t => S.nations[t]?.hre)) iw++;
+  d -= Math.min(0.25, iw * 0.06);
+  if (emp.rel !== 'catholic') d -= 0.1;
+  S.hre.ia = Math.max(0, Math.min(100, S.hre.ia + d));
+  // effects of passed reforms (refreshed each month as membership changes)
+  const fxM = {}, fxE = { forceLimit: Math.round(mem.length / 6), prestigeYearly: 0.5 };
+  for (const id of S.hre.reforms) { const r = HRE_REFORMS.find(x => x.id === id); for (const [k, v] of Object.entries(r.member || {})) fxM[k] = (fxM[k] || 0) + v; for (const [k, v] of Object.entries(r.emperor || {})) fxE[k] = (fxE[k] || 0) + v; }
+  for (const n of mem) if (Object.keys(fxM).length) addMod(S, n, 'Imperial Reforms', 2, fxM);
+  addMod(S, emp, 'Holy Roman Emperor', 2, fxE);
+  // the AI Emperor pushes reforms when it can
+  if (emp.tag !== S.player && S.hre.ia >= 50 && S.rng() < 0.2) passReform(S, emp);
+}
+export function passReform(S, n) {
+  const h = S.hre; if (!n?.emperor) return 'Only the Emperor can propose reforms';
+  if (h.ia < 50) return 'Needs 50 imperial authority';
+  const next = HRE_REFORMS[h.reforms.length]; if (!next) return 'All reforms passed';
+  h.ia -= 50; h.reforms.push(next.id);
+  log(S, `The Imperial Diet has passed the ${next.name}.`, n.tag, true);
+  if (next.id === 'renovatio') { for (const m of hreMembers(S)) if (m.tag !== n.tag && !m.subjectOf) { m.subjectOf = n.tag; m.subjectType = 'vassal'; m.subjectSince = 0; } h.dissolved = false; h.unified = true; invalidate(S); }
+  return null;
+}
+export const hreNextReform = S => HRE_REFORMS[S.hre?.reforms.length || 0];
+// Emperor: after a death, elect (unless hereditary)
+export function hreSuccession(S) { return !hreHas(S, 'hereditary'); }
+// princes of the Empire may not fight each other once the Public Peace passes
+export const hreForbidsWar = (S, a, b) => hreHas(S, 'peace') && S.nations[a]?.hre && S.nations[b]?.hre;
+
+// ================= Papacy =================
+export function papacyMonth(S) {
+  S.papacy ||= { controller: S.nations.PAP?.alive ? 'PAP' : null, inf: {}, curia: 0 };
+  const P = S.papacy;
+  const cath = alive(S).filter(n => n.rel === 'catholic' && !n.subjectOf);
+  for (const n of cath) P.inf[n.tag] = (P.inf[n.tag] || 0) * 0.99 + (0.05 + Math.min(1, n.dev / 400) + Math.max(0, n.prestige) / 300 + (n.tag === 'PAP' ? 0.4 : 0));
+  // the AI invests in the curia when rich
+  for (const n of cath) if (n.tag !== S.player && n.treasury > 300 && S.rng() < 0.02) investCuria(S, n);
+  if (S.date.m === 1) {
+    let best = null, bv = 0; for (const n of cath) { const v = P.inf[n.tag] || 0; if (v > bv) { bv = v; best = n.tag; } }
+    if (best && best !== P.controller) { P.controller = best; if (best === S.player || S.nations[best].rank <= 8) log(S, `${S.nations[best].name} now controls the Papacy.`, best, true); }
+  }
+  const c = S.nations[P.controller]; if (c?.alive && c.rel === 'catholic') addMod(S, c, 'Papal Controller', 2, { diploRep: 1, prestigeYearly: 1, tax: 0.05 });
+  for (const n of alive(S)) if (n.excommunicated && S.day > n.excommunicated) { n.excommunicated = 0; if (n.tag === S.player) log(S, 'The excommunication has been lifted.', n.tag); }
+}
+export function investCuria(S, n) {
+  if (n.rel !== 'catholic') return 'Only Catholic realms have a voice in the Curia';
+  if (n.treasury < 50) return 'Needs 50 ducats';
+  n.treasury -= 50; S.papacy.inf[n.tag] = (S.papacy.inf[n.tag] || 0) + 10; S.papacy.curia += 50; return null;
+}
+export function excommunicate(S, n, tag) {
+  const T = S.nations[tag], P = S.papacy;
+  if (P.controller !== n.tag) return 'Only the Papal controller can ask for this';
+  if (T.rel !== 'catholic') return `${T.name} is not Catholic`;
+  if ((P.inf[n.tag] || 0) < 100) return 'Needs 100 papal influence';
+  P.inf[n.tag] -= 100; T.excommunicated = S.day + 365 * 10;
+  addMod(S, T, 'Excommunicated', 120, { stabCost: 0.5, diploRep: -2, unrest: 1 });
+  log(S, `The Pope has excommunicated ${T.name}.`, tag, true); return null;
+}
+// opinion hook used by core.opinion
+export const papalOpinion = (A, B) => (B.excommunicated && A.rel === 'catholic' ? -40 : 0);
+
+// ================= Mandate of Heaven =================
+export function mandateMonth(S) {
+  S.celestial ||= { tag: 'MNG', mandate: 80 };
+  const C = S.celestial; let e = S.nations[C.tag];
+  // a realm holding Beijing and most of the north takes the throne if the Emperor has lost it
+  if (!e?.alive || areaShare(S, C.tag, 'beijing') < 0.3) {
+    const claimant = alive(S).filter(n => areaShare(S, n.tag, 'beijing') >= 0.6).sort((a, b) => b.dev - a.dev)[0];
+    if (claimant && claimant.tag !== C.tag) return takeMandate(S, claimant);
+    if (!e?.alive) return;
+  }
+  let d = 0.05 + 0.04 * e.stab + (atWar(S, e.tag) ? -0.02 : 0.05) - e.loans.length * 0.03 - Math.max(0, e.warExhaustion - 5) * 0.03;
+  let occ = 0; for (const id of provsOf(S, e.tag)) if (S.provinces[id].ctrl !== e.tag) occ++; d -= Math.min(0.3, occ * 0.015);
+  C.mandate = Math.max(0, Math.min(100, C.mandate + d));
+  const m = C.mandate;
+  addMod(S, e, 'Mandate of Heaven', 2, m >= 50 ? { stabCost: -(m - 50) / 250, tax: (m - 50) / 500, unrest: -1 } : { unrest: (50 - m) / 15, stabCost: (50 - m) / 120 });
+}
+export function takeMandate(S, n) {
+  const C = S.celestial; const old = S.nations[C.tag];
+  C.tag = n.tag; C.mandate = 60;
+  log(S, `${n.name} has claimed the Mandate of Heaven${old ? ` from ${old.name}` : ''}.`, n.tag, true);
+  if (n.tag === S.player) S.popups.push({ type: 'info', title: 'Mandate of Heaven', text: 'Heaven has passed its Mandate to our dynasty. We are now the Emperor of China.' });
+}
+
+// ================= rebels =================
+// Called when a revolt spawns: decides who the rebels fight for.
+export function rebelKind(S, p) {
+  const n = S.nations[p.own];
+  // separatists: land taken within the last 40 years still remembers its old realm
+  const recent = p.orig && p.orig !== p.own && S.nations[p.orig] && S.day - (p.since || 0) < 365 * 40;
+  if (recent && S.rng() < (S.nations[p.orig].alive ? 0.3 : 0.6)) return { type: 'separatist', tag: p.orig };
+  if (n && (n.stab < 0 || n.gov === 'monarchy' && S.rng() < 0.5)) return { type: 'pretender' };
+  return { type: 'peasant' };
+}
+export function rebelsMonth(S) {
+  const held = new Map(); // owner -> {dev, capital, provs[]}
+  for (const p of S.provinces) if (isLand(p) && p.own && typeof p.ctrl === 'string' && p.ctrl.startsWith('REB')) {
+    const h = held.get(p.own) || { dev: 0, cap: false, provs: [] }; h.dev += devOf(p); h.provs.push(p); if (S.nations[p.own]?.capital === p.id) h.cap = true; held.set(p.own, h);
+  }
+  for (const [tag, h] of held) {
+    const n = S.nations[tag]; if (!n?.alive) continue;
+    const share = h.dev / Math.max(1, n.dev);
+    // separatists: provinces held for a year declare for their old realm
+    const sep = h.provs.filter(p => p.revolt?.type === 'separatist' && (p.rebelMonths || 0) >= 12);
+    const byTag = new Map(); for (const p of sep) (byTag.get(p.revolt.tag) || byTag.set(p.revolt.tag, []).get(p.revolt.tag)).push(p);
+    for (const [rt, ps] of byTag) releaseSeparatists(S, n, rt, ps);
+    // pretenders (and peasants with the capital) win when they hold the capital or a third of the realm for half a year
+    const won = h.provs.some(p => p.revolt?.type !== 'separatist' && (p.rebelMonths || 0) >= 6) && (h.cap || share >= 0.33);
+    if (won) rebelsWin(S, n, h);
+  }
+}
+function releaseSeparatists(S, from, tag, ps) {
+  const T = S.nations[tag];
+  for (const p of ps) { setOwner(S, p.id, tag); setCtrl(S, p.id, tag); p.rebelMonths = 0; p.revolt = null; }
+  if (!T.alive) { T.alive = true; T.capital = ps[0].id; T.treasury = 30; T.stab = 1; T.loans = []; T.allies = []; T.rivals = []; T.subjectOf = null; T.subjectType = null; T.manpower = 3000; T.ruler = newRuler(S, T); }
+  for (const a of Object.values(S.armies)) if (a.owner === 'REB:' + from.tag && ps.some(p => p.id === a.loc)) { a.owner = tag; }
+  from.truces[tag] = S.day + 365 * 5; T.truces[from.tag] = S.day + 365 * 5;
+  invalidate(S);
+  log(S, `Separatists in ${ps.map(p => p.name).slice(0, 3).join(', ')} have broken away from ${from.name}: ${T.name} is free again.`, from.tag, true);
+  if (from.tag === S.player) S.popups.push({ type: 'info', title: 'Separatists Break Away', text: `${T.name} has declared independence, taking ${ps.length} province${ps.length > 1 ? 's' : ''} with it.` });
+}
+function rebelsWin(S, n, h) {
+  for (const p of h.provs) { if (p.revolt?.type === 'separatist') continue; setCtrl(S, p.id, n.tag); p.rebelMonths = 0; p.revolt = null; }
+  for (const a of Object.values(S.armies)) if (a.owner === 'REB:' + n.tag) delete S.armies[a.id];
+  const old = n.ruler.name;
+  n.ruler = newRuler(S, n); n.stab = 1; n.prestige = Math.max(-100, n.prestige - 20);
+  n.estates && Object.values(n.estates).forEach(e => { e.loyalty = Math.min(100, e.loyalty + 10); });
+  log(S, `Rebels have triumphed in ${n.name}: ${old} is deposed and the pretender ${n.ruler.name} takes the throne.`, n.tag, true);
+  if (n.tag === S.player) S.popups.push({ type: 'info', title: 'The Pretender Triumphs', text: `The rebels have won. ${old} has been deposed and ${n.ruler.name} (${n.ruler.adm}/${n.ruler.dip}/${n.ruler.mil}) now rules. Stability is reset to 1.` });
+  invalidate(S);
+}

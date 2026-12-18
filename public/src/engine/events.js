@@ -9,6 +9,10 @@ export function eventsMonth(S) {
   for (const ev of EVENTS) {
     if (ev.date) {
       if (S.flags['ev_' + ev.id] || S.date.y < ev.date.y || (S.date.y === ev.date.y && S.date.m < ev.date.m)) continue;
+      // repeatUntil: keep checking every month until the trigger is met (or the year passes)
+      if (ev.repeatUntil) { if (S.date.y > ev.repeatUntil) { S.flags['ev_' + ev.id] = true; continue; }
+        for (const t of ev.who || alive(S).map(n => n.tag)) { const n = S.nations[t]; if (n?.alive && !S.flags[`ev_${ev.id}_${t}`] && (!ev.trigger || ev.trigger(S, n, E))) { S.flags[`ev_${ev.id}_${t}`] = true; fire(S, ev, n); } }
+        continue; }
       S.flags['ev_' + ev.id] = true;
       for (const t of ev.who || alive(S).map(n => n.tag)) { const n = S.nations[t]; if (n?.alive && (!ev.trigger || ev.trigger(S, n, E))) fire(S, ev, n); }
       continue;

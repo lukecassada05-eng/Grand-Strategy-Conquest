@@ -2,7 +2,7 @@
 // monarch points, tech, institutions, coring, colonies, unrest.
 import { CONFIG } from '../data/config.js';
 import { TECH_GROUPS } from './state.js';
-import { devOf, isLand, provsOf, mod, addMod, log, setOwner, alive, atWar } from './core.js';
+import { devOf, isLand, provsOf, mod, addMod, log, setOwner, alive, atWar, armyAgg } from './core.js';
 
 const E = CONFIG.economy;
 export const BUILDINGS = {
@@ -37,7 +37,7 @@ export function provinceProd(S, p, n) {
 export function tradePower(S, p, n) { return (devOf(p) * 0.2 + (p.coast ? 1 : 0)) * (1 + (p.bld.marketplace ? 0.5 : 0) + (p.bld.trade_depot ? 0.5 : 0)) * (1 + mod(n, 'trade')) * (occupied(p) ? 0.5 : 1); }
 
 export function forceLimit(S, n) { return Math.round(6 + n.dev / 10 + mod(n, 'forceLimit')); }
-export function regimentsOf(S, tag) { let c = { inf: 0, cav: 0, art: 0, merc: 0 }; for (const a of Object.values(S.armies)) if (a.owner === tag) for (const r of a.regs) { c[r.type]++; if (r.merc) c.merc++; } return c; }
+export function regimentsOf(S, tag) { const e = armyAgg(S).get(tag); return e ? { inf: e.inf, cav: e.cav, art: e.art, merc: e.merc } : { inf: 0, cav: 0, art: 0, merc: 0 }; }
 export function upkeep(S, n) { const c = regimentsOf(S, n.tag), u = CONFIG.military.upkeep, fl = forceLimit(S, n), regs = c.inf + c.cav + c.art; const over = regs > fl ? 1 + (regs - fl) / Math.max(fl, 1) : 1; return (c.inf * u.inf + c.cav * u.cav + c.art * u.art + c.merc * 0.25) * over * (1 + n.inflation) * (1 + mod(n, 'upkeep')); }
 
 export function techCost(S, n, cat) {

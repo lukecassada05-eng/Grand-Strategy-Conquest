@@ -10,11 +10,15 @@ import { missionsMonth, completeMission, goalMet, treeOf } from './missions.js';
 import { eventsMonth, resolveEvent } from './events.js';
 import { rankGreatPowers, pickRivals, rulersMonth, historyYear, spawnsYear, religionMonth, ideasYear } from './world.js';
 import * as SC from './statecraft.js';
+import * as RL from './realms.js';
+import * as DC from './decisions.js';
 
 export function initGame(S) {
   indexOwners(S);
   for (const n of Object.values(S.nations)) if (!S.byOwner.get(n.tag)?.size) n.alive = false; // realms the map left without land
   for (const n of Object.values(S.nations)) SC.initStatecraft(n);
+  for (const p of S.provinces) if (p && p.own) p.orig = p.own;
+  RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S);
   invalidate(S);
   ideasYear(S); economyMonth(S); rankGreatPowers(S); pickRivals(S); historyYear(S);
   const startGold = Object.fromEntries(alive(S).map(n => [n.tag, n.treasury]));
@@ -43,7 +47,8 @@ export function tick(S) {
   for (const n of alive(S)) if ((n.tag.charCodeAt(0) + n.tag.charCodeAt(1) * 3 + n.tag.charCodeAt(2)) % 28 + 1 === S.date.d) aiNationMonth(S, n);
   if (S.date.d === 1) {
     economyMonth(S); militaryMonth(S); diplomacyMonth(S); missionsMonth(S); eventsMonth(S); rulersMonth(S); religionMonth(S);
-    for (const n of alive(S)) { SC.estatesMonth(S, n); SC.missionaryMonth(S, n); }
+    for (const n of alive(S)) { SC.estatesMonth(S, n); SC.missionaryMonth(S, n); SC.diplomacyExtrasMonth(S, n); }
+    RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S); RL.rebelsMonth(S); DC.decisionsMonth(S);
     if (S.date.m % 6 === 1) for (const n of alive(S)) SC.refreshIdeaMods(S, n);
     if (S.date.m === 1) { ideasYear(S); SC.generalsYear(S); diplomacyYear(S); rankGreatPowers(S); pickRivals(S); historyYear(S); spawnsYear(S); }
   }
@@ -60,7 +65,7 @@ export const act = {
   split(S, armyId) { const a = S.armies[armyId]; if (!a || a.regs.length < 2 || a.battle) return 'Cannot split'; const half = a.regs.splice(0, Math.floor(a.regs.length / 2)); newArmy(S, a.owner, a.loc, half); return null; },
   mergeHere(S, armyId) { const a = S.armies[armyId]; for (const b of Object.values(S.armies)) if (b !== a && b.owner === a.owner && b.loc === a.loc && !b.battle && !a.battle) { a.regs.push(...b.regs); delete S.armies[b.id]; } return null; },
   disband(S, armyId) { delete S.armies[armyId]; return null; },
-  declareWar(S, tag) { if (hasTruce(S, S.player, tag)) return 'We have a truce with them'; if (atWarWith(S, S.player, tag)) return 'Already at war'; declareWar(S, S.player, tag); return null; },
+  declareWar(S, tag) { if (RL.hreForbidsWar(S, S.player, tag)) return 'The Perpetual Public Peace forbids war between princes of the Empire'; if (hasTruce(S, S.player, tag)) return 'We have a truce with them'; if (atWarWith(S, S.player, tag)) return 'Already at war'; declareWar(S, S.player, tag); return null; },
   ally(S, tag) { const n = S.nations[S.player]; if (n.allies.includes(tag)) { breakAlliance(S, S.player, tag); return null; } if (!aiAcceptsAlliance(S, S.player, tag)) return `${S.nations[tag].name} refuses.`; makeAlliance(S, S.player, tag); return null; },
   rival(S, tag) { const n = S.nations[S.player]; if (n.rivals.includes(tag)) n.rivals = n.rivals.filter(t => t !== tag); else { if (n.rivals.length >= 3) return 'Max 3 rivals'; n.rivals.push(tag); } return null; },
   fabricate(S, pid) { const n = S.nations[S.player], p = S.provinces[pid]; if (!p.own || p.own === n.tag || p.claims.includes(n.tag)) return 'Not possible'; if (!p.adj.some(j => S.provinces[j].own === n.tag)) return 'Must border us'; if (n.pts.dip < 50) return 'Need 50 DIP'; n.pts.dip -= 50; p.claims.push(n.tag); return null; },
@@ -86,8 +91,17 @@ export const act = {
   marry: (S, tag) => SC.royalMarriage(S, S.nations[S.player], tag),
   guarantee: (S, tag) => SC.guarantee(S, S.nations[S.player], tag),
   access: (S, tag) => SC.requestAccess(S, S.nations[S.player], tag),
+  gift: (S, tag) => SC.sendGift(S, S.nations[S.player], tag),
+  insult: (S, tag) => SC.insult(S, S.nations[S.player], tag),
+  supportRebels: (S, tag) => SC.supportRebels(S, S.nations[S.player], tag),
+  breakMarriage: (S, tag) => SC.breakMarriage(S, S.nations[S.player], tag),
+  vassalize: (S, tag) => SC.diploVassalize(S, S.nations[S.player], tag),
+  reform: S => RL.passReform(S, S.nations[S.player]),
+  curia: S => RL.investCuria(S, S.nations[S.player]),
+  excommunicate: (S, tag) => RL.excommunicate(S, S.nations[S.player], tag),
+  decision: (S, id) => DC.takeDecision(S, S.nations[S.player], id),
   general: (S, armyId) => SC.recruitGeneral(S, S.nations[S.player], S.armies[armyId]),
-  mercs(S, pid, count) { const n = S.nations[S.player], p = S.provinces[pid]; if (p.own !== n.tag || p.ctrl !== n.tag) return 'Must be our province'; const c = SC.mercCost(n, count); if (n.treasury < c) return `Need ${c} ducats`; n.treasury -= c; const regs = Array.from({ length: count }, (_, i) => ({ type: i % 4 === 3 ? 'cav' : 'inf', str: 1000, morale: 3, merc: true })); const ex = Object.values(S.armies).find(x => x.owner === n.tag && x.loc === pid && !x.battle); if (ex) ex.regs.push(...regs); else newArmy(S, n.tag, pid, regs); return null; },
+  mercs(S, pid, count) { const n = S.nations[S.player], p = S.provinces[pid]; if (p.own !== n.tag || p.ctrl !== n.tag) return 'Must be our province'; const c = SC.mercCost(n, count); if (n.treasury < c) return `Need ${c} ducats`; n.treasury -= c; const regs = Array.from({ length: count }, (_, i) => ({ type: i % 4 === 3 ? 'cav' : 'inf', str: 1000, morale: 3, merc: true })); const ex = Object.values(S.armies).find(x => x.owner === n.tag && x.loc === pid && !x.battle); if (ex) ex.regs.push(...regs); else newArmy(S, n.tag, pid, regs); S._agg = null; return null; },
   missionary: (S, pid) => SC.sendMissionary(S, S.nations[S.player], pid),
   annex(S, tag) { const n = S.nations[S.player], T = S.nations[tag]; if (!T || T.subjectOf !== n.tag) return 'Not our subject'; if ((T.subjectSince || 0) < 10) return 'They must be our subject for 10 years'; const cost = Math.round(T.dev * 6); if (n.pts.dip < cost) return `Need ${cost} DIP`; n.pts.dip -= cost; integrate(S, n.tag, tag); invalidate(S); return null; },
   answerPopup(S, popup, choice) {

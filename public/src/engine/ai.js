@@ -11,6 +11,7 @@ import { techCost, devCost, forceLimit, regimentsOf, upkeep, startColony, coloni
 import { casusBelli, declareWar, hasTruce, warScore, buildDemand, acceptsPeace, makePeace, makeAlliance, breakAlliance, aiAcceptsAlliance } from './diplomacy.js';
 import { missionTargets, missionTagTargets } from './missions.js';
 import { aiStatecraft, mercCost } from './statecraft.js';
+import { hreForbidsWar } from './realms.js';
 
 const COL_PREF = {
   POR: ['west_africa_coast', 'guinea_coast', 'cape', 'brazil_coast', 'swahili_coast', 'goa', 'malacca'],
@@ -21,7 +22,7 @@ const COL_PREF = {
 export function aiNationMonth(S, n) {
   if (n.tag === S.player || !n.alive) return;
   economy(S, n);
-  aiStatecraft(S, n);
+  if (n.dev >= 80 || S.date.m % 3 === 0) aiStatecraft(S, n);
   military(S, n);
   if (S.rng() < 0.15) diplomacy(S, n);
   colonize(S, n);
@@ -71,7 +72,7 @@ function military(S, n) {
     const a = Object.values(S.armies).find(x => x.owner === n.tag && !x.battle); if (a) { a.regs.pop(); if (!a.regs.length) delete S.armies[a.id]; } return;
   }
   if (fighting && n.manpower < n.maxManpower * 0.15 && have < want && n.treasury > mercCost(n, 4) * 2) {
-    const loc = n.capital; if (S.provinces[loc].ctrl === n.tag) { const c = Math.min(6, want - have); n.treasury -= mercCost(n, c); const reg = Array.from({ length: c }, (_, i) => ({ type: i % 4 === 3 ? 'cav' : 'inf', str: 1000, morale: 3, merc: true })); const ex = Object.values(S.armies).find(x => x.owner === n.tag && x.loc === loc && !x.battle); if (ex) ex.regs.push(...reg); else newArmy(S, n.tag, loc, reg); return; }
+    const loc = n.capital; if (S.provinces[loc].ctrl === n.tag) { const c = Math.min(6, want - have); n.treasury -= mercCost(n, c); const reg = Array.from({ length: c }, (_, i) => ({ type: i % 4 === 3 ? 'cav' : 'inf', str: 1000, morale: 3, merc: true })); const ex = Object.values(S.armies).find(x => x.owner === n.tag && x.loc === loc && !x.battle); if (ex) ex.regs.push(...reg); else newArmy(S, n.tag, loc, reg); S._agg = null; return; }
   }
   if (have >= want || upkeep(S, n) > budget || n.manpower < Math.max(2000, n.maxManpower * (fighting ? 0.15 : 0.45))) return;
   const g = n.techGroup, cavShare = g === 'nomadic' ? 0.5 : ['north_american', 'mesoamerican', 'andean'].includes(g) ? 0 : 0.18;
@@ -83,10 +84,12 @@ function military(S, n) {
   if (loc) recruit(S, n, loc, type, Math.min(3, want - have));
 }
 
-function targetsOf(S, n) { // nations owning land we have missions/momentum/claims on
-  const t = new Set(); const areas = new Set([...missionTargets(S, n).keys(), ...Object.keys(n.ai.momentum || {})]);
+function targetsOf(S, n) { // nations owning land we have missions/momentum/claims on (cached ~a month)
+  S._tgt ||= new Map(); const c = S._tgt.get(n.tag); if (c && S.day - c.day < 30) return c.t;
+  const t = new Set(); S._tgt.set(n.tag, { day: S.day, t }); const areas = new Set([...missionTargets(S, n).keys(), ...Object.keys(n.ai.momentum || {})]);
   for (const a of areas) for (const id of S.areas[a] || []) { const o = S.provinces[id].own; if (o && o !== n.tag) t.add(o); }
   for (const tag of missionTagTargets(S, n).keys()) t.add(tag);
+  for (const x of [...t]) if (hreForbidsWar(S, n.tag, x)) t.delete(x);
   return t;
 }
 function diplomacy(S, n) {
@@ -95,6 +98,7 @@ function diplomacy(S, n) {
   if (n.subjectOf || n.allies.length >= CONFIG.diplomacy.maxAllies) return;
   // look for an ally against our biggest threat
   const threats = [...neighbours(S, n.tag)].filter(t => S.nations[t].score > n.score * 1.3 || n.rivals.includes(t));
+  if (!threats.length && S.rng() < 0.75) return; // content realms rarely go shopping for allies
   const cands = alive(S).filter(m => m.tag !== n.tag && !m.subjectOf && !n.allies.includes(m.tag) && !n.rivals.includes(m.tag) && !threats.includes(m.tag) && !prey.has(m.tag) && !targetsOf(S, m).has(n.tag) && distTags(S, n.tag, m.tag) < 1600 && m.tag !== S.player);
   cands.sort((a, b) => (threats.some(t => b.rivals.includes(t)) ? 1 : 0) - (threats.some(t => a.rivals.includes(t)) ? 1 : 0) || b.score - a.score);
   for (const c of cands.slice(0, 4)) if (aiAcceptsAlliance(S, n.tag, c.tag) && aiAcceptsAlliance(S, c.tag, n.tag)) { makeAlliance(S, n.tag, c.tag); break; }
@@ -174,7 +178,7 @@ function war(S, n) {
     const v = value * Math.min(3, ratio) / (1 + distTags(S, n.tag, t) / 1500);
     if (v > bv) { bv = v; best = { t, cb }; }
   }
-  if (best && bv > 8) declareWar(S, n.tag, best.t, best.cb);
+  if (best && bv > 8 && !hreForbidsWar(S, n.tag, best.t)) declareWar(S, n.tag, best.t, best.cb);
 }
 
 function peace(S, n) {

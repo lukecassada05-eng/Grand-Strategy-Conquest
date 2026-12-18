@@ -189,6 +189,8 @@ export function aiStatecraft(S, n) {
   if (!n.missionary && n.treasury > 20) { let best = null, bd = 1e9; for (const id of provsOf(S, n.tag)) { const p = S.provinces[id]; if (p.r !== n.rel && !p.colony && devOf(p) < bd) { bd = devOf(p); best = id; } } if (best != null) sendMissionary(S, n, best); }
   // generals for big armies
   if (n.pts.mil > 400) { const a = Object.values(S.armies).filter(x => x.owner === n.tag && !x.general).sort((x, y) => y.regs.length - x.regs.length)[0]; if (a && a.regs.length >= 8) recruitGeneral(S, n, a); }
+  // rivals: insult them, and fund their rebels when rich
+  if (n.rivals.length && S.rng() < 0.03) { const r = n.rivals[0]; if (S.nations[r]?.alive) { if (n.treasury > 250 && !n.supporting?.[r]) supportRebels(S, n, r); else insult(S, n, r); } }
   // royal marriages with allies
   if (S.rng() < 0.1) for (const t of n.allies) { const T = S.nations[t]; if (T && !n.marriages.includes(t) && T.tag !== S.player) { royalMarriage(S, n, t); break; } }
 }
@@ -196,4 +198,47 @@ export function aiStatecraft(S, n) {
 // generals grow old and die
 export function generalsYear(S) {
   for (const a of Object.values(S.armies)) if (a.general && S.day - a.general.born > 365 * 12 && S.rng() < 0.12) { if (a.owner === S.player) log(S, `General ${a.general.name} has died.`, a.owner); a.general = null; }
+}
+
+// ---------------- more diplomacy ----------------
+export function sendGift(S, n, tag) {
+  const T = S.nations[tag]; initStatecraft(T); const cost = Math.round(20 + T.dev / 3);
+  if (n.treasury < cost) return `Needs ${cost} ducats`;
+  if ((T.gifts?.[n.tag] || 0) >= 50) return 'They have had enough gifts for now';
+  n.treasury -= cost; T.gifts ||= {}; T.gifts[n.tag] = (T.gifts[n.tag] || 0) + 25; return null;
+}
+export function insult(S, n, tag) {
+  const T = S.nations[tag]; if (T.insulted?.[n.tag] > S.day) return 'We insulted them recently';
+  T.insulted ||= {}; T.insulted[n.tag] = S.day + 365 * 5; n.prestige = Math.min(100, n.prestige + (n.rivals.includes(tag) ? 8 : 3));
+  log(S, `${n.name} has insulted ${T.name}.`, n.tag); return null;
+}
+export function supportRebels(S, n, tag) {
+  const T = S.nations[tag]; n.supporting ||= {};
+  if (n.supporting[tag]) { delete n.supporting[tag]; return null; }
+  if (n.treasury < 30) return 'Needs 30 ducats to start';
+  n.treasury -= 30; n.supporting[tag] = S.day + 365 * 3; return null;
+}
+export function breakMarriage(S, n, tag) {
+  const T = S.nations[tag]; if (!n.marriages?.includes(tag)) return 'No royal marriage';
+  n.marriages = n.marriages.filter(t => t !== tag); T.marriages = (T.marriages || []).filter(t => t !== n.tag); n.prestige -= 5; return null;
+}
+export function diploVassalize(S, n, tag) {
+  const T = S.nations[tag];
+  if (T.subjectOf || T.tag === S.player) return 'They will not accept';
+  if (T.dev * 2.5 > n.dev) return 'They are too strong to accept our overlordship';
+  if (opinion(S, tag, n.tag) < 90) return `Their opinion of us must be at least 90 (now ${Math.round(opinion(S, tag, n.tag))})`;
+  if (n.pts.dip < 100) return 'Needs 100 DIP';
+  n.pts.dip -= 100; T.subjectOf = n.tag; T.subjectType = 'vassal'; T.subjectSince = 0; T.allies = []; log(S, `${T.name} has become a vassal of ${n.name}.`, n.tag, true); return null;
+}
+// monthly: supported rebels stir unrest; yearly: rivals give power projection
+export function diplomacyExtrasMonth(S, n) {
+  for (const [t, until] of Object.entries(n.supporting || {})) {
+    const T = S.nations[t]; if (!T?.alive || S.day > until || n.treasury < 2) { delete n.supporting[t]; continue; }
+    n.treasury -= 2; addMod(S, T, 'Foreign-backed Rebels', 2, { unrest: 2 });
+  }
+  if (S.date.m === 1) {
+    let pp = 0; for (const r of n.rivals) { const R = S.nations[r]; if (R?.alive) pp += R.score > n.score * 0.8 ? 1 : 0.5; }
+    n.powerProjection = Math.min(100, (n.powerProjection || 0) * 0.9 + pp * 5);
+    if (n.powerProjection >= 25) addMod(S, n, 'Power Projection', 12, { prestigeYearly: n.powerProjection / 25, morale: n.powerProjection / 1000 });
+  }
 }
