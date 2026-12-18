@@ -11,7 +11,7 @@ const yrs = y => Math.round(y * 365);
 export function hasTruce(S, a, b) { return (S.nations[a]?.truces[b] || 0) > S.day; }
 
 export function casusBelli(S, att, def) {
-  { const A = S.nations[att], B = S.nations[def]; if (S.shogun && !S.shogun.unified && A?.daimyo && (A.daimyo === B?.daimyo || (A.daimyo === def && S.shogun.authority < 40)) && S.shogun.authority < 80) return 'sengoku'; } // warring states: daimyos always have a reason to fight
+  { const A = S.nations[att], B = S.nations[def]; if (S.shogun && !S.shogun.unified && A?.daimyo && ((A.subjectType === 'appanage' && B?.subjectType === 'appanage' && A.subjectOf === B.subjectOf) || A.daimyo === B?.daimyo || (A.daimyo === def && S.shogun.authority < 40)) && S.shogun.authority < 80) return 'sengoku'; } // warring states: daimyos always have a reason to fight
   const A = S.nations[att], B = S.nations[def];
   const ids = provsOf(S, def);
   if (ids.some(id => S.provinces[id].cores.includes(att))) return 'reconquest';
@@ -24,6 +24,12 @@ export function casusBelli(S, att, def) {
   if (mod(A, 'holyWar') > 0 && A.rel !== B.rel && distTags(S, att, def) < 900) return 'holy_war'; // Deus Vult
   if (A.gov === 'tribal' && B.gov !== 'tribal' && A.techGroup === 'nomadic') return 'nomad';
   if (A.subjectOf === null && A.techGroup === 'western' && ['north_american', 'mesoamerican', 'andean', 'sub_saharan'].includes(B.techGroup) && S.date.y > 1490) return 'colonial';
+  // Winds of Change casus belli
+  const AMER = ['mesoamerican', 'andean', 'north_american'], euro = n => { const c = S.provinces[n.capital]?.ll; return c && c[0] > -11 && c[0] < 30 && c[1] > 35 && c[1] < 61; };
+  if (AMER.includes(A.techGroup) && A.tech.mil >= 15 && euro(B) && ['western', 'eastern'].includes(B.techGroup)) return 'sunset_invasion';
+  if (AMER.includes(A.techGroup) && A.tech.mil >= 15 && ['chinese', 'indian'].includes(B.techGroup)) return 'sunrise_invasion';
+  if ((A.formed || []).includes('italy') && B.emperor) return 'dismantle_hre';
+  if ((A.formed || []).includes('italy') && ['lombardy', 'north_italy', 'tuscany', 'rome', 'naples', 'sicily', 'emilia', 'savoy'].some(a => provsOf(S, def).some(id => (S.areas[a] || []).includes(id)))) return 'roman_ambition';
   if (A.tech.dip >= 23 && distTags(S, att, def) < 1500) return 'imperialism'; // global CB from diplomatic tech 23
   return null;
 }
@@ -40,9 +46,11 @@ export function declareWar(S, att, def, cb = null) {
   A.allies = A.allies.filter(t => t !== def); B.allies = B.allies.filter(t => t !== att);
   // subjects and overlord
   const join = (side, tag) => { if (!tag || !S.nations[tag]?.alive || w.att.includes(tag) || w.def.includes(tag)) return; const n = S.nations[tag]; n.allies = n.allies.filter(t => !(side === 'att' ? w.def : w.att).includes(t)); w[side].push(tag); invalidate(S); };
-  for (const s of subjectsOf(S, def)) join('def', s);
-  if (B.subjectOf && !w.att.includes(B.subjectOf)) join('def', B.subjectOf);
-  for (const s of subjectsOf(S, att)) if (!w.def.includes(s)) join('att', s);
+  // tributaries fight their own wars; marches and vassals defend their overlord; appanages may fight each other
+  const fights = t => S.nations[t]?.subjectType !== 'tributary';
+  for (const s of subjectsOf(S, def)) if (fights(s) && !w.att.includes(s)) join('def', s);
+  if (B.subjectOf && fights(def) && !w.att.includes(B.subjectOf)) join('def', B.subjectOf);
+  for (const s of subjectsOf(S, att)) if (fights(s) && S.nations[s].subjectType !== 'march' && !w.def.includes(s)) join('att', s);
   // defensive allies
   for (const t of B.allies.slice()) { if (w.att.includes(t) || hasTruce(S, t, att)) continue; if (t === S.player) { S.popups.push({ type: 'call', title: 'Call to Arms', text: `${B.name} calls us to defend against ${A.name}.`, war: w.id, side: 'def', tag: t }); continue; } if (S.rng() < D.allyCallChance && !atWarWith(S, t, def)) join('def', t); }
   // guarantors defend
@@ -84,7 +92,9 @@ export function warScore(S, w) {
     else if (Dd.has(p.own)) { defDev += d; if (A.has(p.ctrl)) occDef += d; }
   }
   const occ = (occDef / Math.max(defDev, 1) - occAtt / Math.max(attDev, 1)) * 100;
-  return Math.max(-100, Math.min(100, occ * 1.1 + w.score.A - w.score.D + w.tick));
+  // battles count for at most 40%, the ticking war goal for 25%; holding all enemy land for five years wins the war
+  if (w.fullOcc && S.day - w.fullOcc.since >= 1826) return w.fullOcc.side === 'att' ? 100 : -100;
+  return Math.max(-100, Math.min(100, occ * 1.1 + Math.max(-40, Math.min(40, w.score.A - w.score.D)) + Math.max(-25, Math.min(25, w.tick))));
 }
 
 // does `tag` border p, or own a coast on a sea zone that p also touches?
@@ -168,7 +178,8 @@ export function makePeace(S, w, winnerSide, demand) {
   // restore control everywhere
   for (const t of [...winners, ...losers]) for (const id of provsOf(S, t)) { setCtrl(S, id, t); S.provinces[id].siege = null; }
   // truces & exhaustion & prestige
-  for (const a of winners) for (const b of losers) { if (!S.nations[a] || !S.nations[b]) continue; S.nations[a].truces[b] = S.day + yrs(D.truceYears); S.nations[b].truces[a] = S.day + yrs(D.truceYears); }
+  const truceY = 5 + 0.1 * Math.min(100, demand?.cost || 0); // 5 years after a white peace, 15 after taking 100% warscore
+  for (const a of winners) for (const b of losers) { if (!S.nations[a] || !S.nations[b]) continue; S.nations[a].truces[b] = S.day + yrs(truceY); S.nations[b].truces[a] = S.day + yrs(truceY); }
   for (const t of winners) { const n = S.nations[t]; if (n) n.prestige = Math.min(100, n.prestige + 5 + (demand?.cost || 0) / 10); }
   for (const t of losers) { const n = S.nations[t]; if (n) { n.prestige -= 5; n.stab = Math.max(-3, n.stab - (demand?.cost > 40 ? 1 : 0)); } }
   S.wars = S.wars.filter(x => x !== w); invalidate(S);
@@ -190,6 +201,11 @@ export function diplomacyMonth(S) {
     for (const t of [...w.att, ...w.def]) { const n = S.nations[t]; if (n) n.warExhaustion = Math.max(0, Math.min(20, n.warExhaustion + 0.05 + (provsOf(S, t).some(id => S.provinces[id].ctrl !== t) ? 0.1 : 0) + mod(n, 'warExhaustion'))); }
     // ticking warscore for holding the enemy capital
     const dl = S.nations[w.def[0]]; if (dl && w.att.includes(S.provinces[dl.capital].ctrl)) w.tick = Math.min(25, w.tick + 1); else w.tick = Math.max(-10, w.tick - (S.day - w.start > 365 ? 0.5 : 0));
+    { // full occupation timer
+      let dd = 0, od = 0, ad = 0, oa = 0; const A = new Set(w.att), B = new Set(w.def);
+      for (const p of S.provinces) { if (!isLand(p) || !p.own) continue; const v = devOf(p); if (B.has(p.own)) { dd += v; if (A.has(p.ctrl)) od += v; } else if (A.has(p.own)) { ad += v; if (B.has(p.ctrl)) oa += v; } }
+      const side = dd && od >= dd * 0.999 ? 'att' : ad && oa >= ad * 0.999 ? 'def' : null;
+      if (!side) w.fullOcc = null; else if (!w.fullOcc || w.fullOcc.side !== side) w.fullOcc = { side, since: S.day }; }
     // very long stalemates end
     if (S.day - w.start > yrs(12) && Math.abs(warScore(S, w)) < 15 && ![...w.att, ...w.def].includes(S.player)) makePeace(S, w, 'att', null);
   }
@@ -216,6 +232,7 @@ export function diplomacyYear(S) {
     if (!n.subjectOf) continue; n.subjectSince = (n.subjectSince || 0) + 1;
     const o = S.nations[n.subjectOf]; if (!o?.alive) { n.subjectOf = null; continue; }
     if (o.tag === S.player || n.tag === S.player) continue;
+    if (['tributary', 'march'].includes(n.subjectType)) continue;
     const limit = n.subjectType === 'union' ? 100 : 30;
     if (n.subjectSince >= limit && o.rel === n.rel && !atWar(S, o.tag) && o.pts.dip > 200) { o.pts.dip -= 200; integrate(S, o.tag, n.tag); }
   }

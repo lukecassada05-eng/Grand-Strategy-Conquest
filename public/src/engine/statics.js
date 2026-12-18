@@ -124,6 +124,7 @@ export function staticsYear(S) {
     }
     // faith choice for the AI
     if (n.tag !== S.player && FAITH_CHOICES[n.rel] && !n.faith) setFaith(S, n, FAITH_CHOICES[n.rel][Math.floor(S.rng() * FAITH_CHOICES[n.rel].length)][0]);
+    if (n.subjectType === 'march') addMod(S, n, 'March', 14, { morale: 0.2, discipline: 0.05, reinforce: 0.2 });
     // special units
     for (const [name, test, fx] of UNITS) if (test(n)) addMod(S, n, name, 14, fx);
   }
@@ -139,3 +140,6 @@ export function staticsYear(S) {
   // monuments go to whoever owns their province
   for (const m of S.monuments || []) { const o = S.nations[S.provinces[m.pid].own]; if (o) addMod(S, o, m.name, 14, m.fx); }
 }
+
+// Slacken recruitment standards: −5% professionalism for a year of doubled manpower recovery
+export function slacken(S, n) { if ((n.professionalism || 0) < 5) return 'Needs at least 5% army professionalism'; n.professionalism -= 5; addMod(S, n, 'Slackened Recruitment', 12, { manpowerRecovery: 1 }); return null; }

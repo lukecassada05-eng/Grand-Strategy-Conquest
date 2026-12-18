@@ -84,7 +84,7 @@ export const absolutismOpen = S => S.date.y >= 1620;
 export function govCap(S, n) { return Math.round((200 + mod(n, 'govCapFlat') + 20 * n.tech.adm + Math.min(n.dev, 1500) * 0.75) * (1 + mod(n, 'govCap') + (n.absolutism || 0) * 0.002)); }
 export function govUsed(S, n) {
   let u = 0;
-  for (const id of provsOf(S, n.tag)) { const p = S.provinces[id]; let c = devOf(p) * (isTerritory(S, p) ? 0.25 : 1); if (p.bld.town_hall) c *= 0.5; else if (p.bld.courthouse) c *= 0.75; u += c; }
+  for (const id of provsOf(S, n.tag)) { const p = S.provinces[id]; let c = devOf(p) * (isTerritory(S, p) || p.tc ? 0.25 : 1); if (p.bld.town_hall) c *= 0.5; else if (p.bld.courthouse) c *= 0.75; u += c; }
   return Math.round(u);
 }
 
@@ -152,7 +152,8 @@ function revolutionMonth(S) {
 // Court and Country: an Absolutism-age crisis a strong crown can turn to its advantage
 function courtCountryMonth(S, n) {
   if (S.date.y < 1620 || S.date.y > 1710 || n.courtCountry) return;
-  if (!n.cc && (n.absolutism || 0) >= 50 && n.stab < 3 && n.dev > 100 && S.rng() < 0.004) { n.cc = { months: 0 }; if (n.tag === S.player) S.popups.push({ type: 'info', title: 'Court and Country', text: 'Court and country quarrel over the crown\'s powers. Unrest rises for a time; hold absolutism at 65 or more to end it with a permanent +20 maximum absolutism.' }); }
+  const natUnrest = provsOf(S, n.tag).reduce((s, id) => s + (S.provinces[id].unrest || 0), 0) / Math.max(1, provsOf(S, n.tag).length);
+  if (!n.cc && (n.absolutism || 0) >= 50 && natUnrest >= 1 && n.stab < 3 && S.rng() < 0.01) { n.cc = { months: 0 }; if (n.tag === S.player) S.popups.push({ type: 'info', title: 'Court and Country', text: 'Court and country quarrel over the crown\'s powers. Unrest rises for a time; hold absolutism at 65 or more to end it with a permanent +20 maximum absolutism.' }); }
   if (n.cc) { n.cc.months++; addMod(S, n, 'Court and Country', 2, { unrest: 2 });
     if (n.cc.months >= 60) { if ((n.absolutism || 0) >= 65) { n.courtCountry = true; log(S, `${n.name} ends Court and Country with the crown triumphant.`, n.tag, true); } n.cc = null; } }
 }
@@ -166,12 +167,12 @@ function disastersMonth(S) {
     const rebels = Object.values(S.armies).some(a => a.owner === 'REB:' + n.tag);
     if ((n.stab >= 1 && !rebels && S.day - d.since > 180) || S.day - d.since > 3650) { n.disaster = null; n.mods = n.mods.filter(m => m.name !== d.name); news(S, `The ${d.name} Ends`, `${n.name} has come through the ${d.name}.`, n.tag); }
   }
-  // Unguarded Nomadic Frontier: Ming bordering an independent horde of 200+ development
+  // Unguarded Nomadic Frontier: Ming bordering an independent horde of 300+ development
   const M = S.celestial && S.nations[S.celestial.tag];
   if (M?.alive) {
     let horde = null;
     for (const id of provsOf(S, M.tag)) { for (const j of S.provinces[id].adj) { const q = S.provinces[j]; const H = q && S.nations[q.own];
-      if (H && H.tag !== M.tag && !H.subjectOf && (H.techGroup === 'nomadic' || H.gov === 'tribal') && H.dev >= 200) { horde = H; break; } } if (horde) break; }
+      if (H && H.tag !== M.tag && !H.subjectOf && (H.techGroup === 'nomadic' || H.gov === 'tribal') && H.dev >= 300) { horde = H; break; } } if (horde) break; }
     const had = !!M.frontier; M.frontier = horde?.tag || null;
     if (horde) { S.celestial.mandate = Math.max(0, S.celestial.mandate - 0.3); addMod(S, M, 'Unguarded Nomadic Frontier', 2, { morale: -0.15 });
       if (!had) news(S, 'Unguarded Nomadic Frontier', `${horde.name} has grown strong on ${M.name}'s northern border. The Mandate of Heaven weakens every month until the horde is cut down or made a tributary.`, M.tag); }

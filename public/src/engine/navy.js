@@ -96,7 +96,7 @@ function navalBattleDay(S, loc, A, D) {
   const hit = (x, y) => {
     const tech = x.n ? 1 + x.n.tech.dip * 0.04 + mod(x.n, 'navalMorale') : 1;
     const dice = S.rng() * 9 + 1;
-    let dmg = x.ships.reduce((s, sh) => s + SHIPS[sh.type].fire * (sh.type === 'galley' && inland ? 1.6 : 1) * Math.max(0.3, sh.morale), 0) * tech * dice / 12;
+    let dmg = x.ships.reduce((s, sh) => s + SHIPS[sh.type].fire * (sh.type === 'galley' && inland ? 2 : 1) * Math.max(0.3, sh.morale), 0) * tech * dice / 12;
     const targets = y.ships.filter(s => s.hull > 0); if (!targets.length) return;
     for (let k = 0; k < 6 && dmg > 0; k++) { const t = targets[Math.floor(S.rng() * targets.length)]; const dd = Math.min(t.hull, dmg / 3); t.hull -= dd; dmg -= dd; t.morale -= 0.04 + dd / 60; }
   };

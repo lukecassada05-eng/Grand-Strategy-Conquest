@@ -165,6 +165,7 @@ function war(S, n) {
   for (const t of cands) {
     const T = S.nations[t]; if (!T?.alive || t === n.tag) continue;
     if (n.allies.includes(t) || T.subjectOf === n.tag || n.subjectOf === t || hasTruce(S, n.tag, t)) continue;
+    if (n.subjectOf && !['tributary', 'union'].includes(n.subjectType) && !(n.subjectType === 'appanage' && T.subjectOf === n.subjectOf && T.subjectType === 'appanage')) continue; // subjects only fight their own wars if tributaries, or appanages among themselves
     const target = T.subjectOf ? T.subjectOf : t; // attacking a subject means fighting its overlord
     if (target !== t && (n.allies.includes(target) || hasTruce(S, n.tag, target))) continue;
     const cb = casusBelli(S, n.tag, t);

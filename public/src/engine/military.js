@@ -22,7 +22,7 @@ export function unitStats(n) {
   return {
     units: s, tactics: 0.5 + 0.06 * t, discipline: 1 + mod(n, 'discipline'),
     morale: (2 + 0.12 * t) * (1 + mod(n, 'morale') + (n.armyTradition || 0) / 200),
-    width: Math.min(40, 15 + Math.floor(t * 0.8)),
+    width: Math.min(40, 20 + Math.max(0, Math.round((t - 5) * 20 / 21))), // 20 at tech 1–5, 40 at tech 26
   };
 }
 export const canRecruit = (n, type) => type !== 'art' || n.tech.mil >= 7;
@@ -57,6 +57,7 @@ export function canEnter(S, tag, pid) {
 }
 export function moveArmy(S, a, dest) {
   if (a.battle) return false;
+  if (S.provinces[dest]?.k === 'l' && !canEnter(S, a.owner, dest)) return false; // no entering foreign land without access
   const pass = id => canEnter(S, a.owner, id);
   pass.land = pass;
   const n = S.nations[a.owner];
@@ -73,21 +74,54 @@ export function moveArmy(S, a, dest) {
   if (!path) return false;
   a.path = path; a.prog = 0; return true;
 }
+// why can't this army go there? A plain-language reason for the player
+export function moveProblem(S, a, dest) {
+  const P = S.provinces, q = P[dest], n = S.nations[a.owner];
+  if (!q) return 'That is not a province.';
+  if (a.battle) return 'This army is in a battle and cannot move until it ends.';
+  if (dest === a.loc) return 'The army is already there.';
+  if (q.k === 's') return 'Armies cannot stop at sea. Click a coastal province: the army will board its transports.';
+  if (q.k !== 'l') return `${q.name || 'That area'} is impassable wasteland.`;
+  const base = id => canEnter(S, a.owner, id);
+  if (!base(dest)) { const o = S.nations[q.own]; return `${q.name} belongs to ${o?.name || q.own}, and we have no military access. Ask for access in Diplomacy, or declare war.`; }
+  const tryPath = (pass, sea, seaOk, zoc) => { pass.land = pass; pass.sea = sea; if (seaOk) pass.seaOk = seaOk; if (zoc) pass.zoc = zoc; return findPath(S, a.loc, dest, pass); };
+  const all = id => true;
+  // nothing at all reaches it, even ignoring borders and the sea
+  if (!tryPath(all, true)) return `There is no route from ${P[a.loc].name} to ${q.name}.`;
+  // only by sea
+  if (!tryPath(all, false)) { const need = Math.ceil(a.regs.length / 2), have = transportCap(S, a.owner); if (have * 2 < a.regs.length) return `${q.name} can only be reached by sea. This army needs ${need} transport${need === 1 ? '' : 's'}; we have ${have}. Build transports in a coastal province (Navy tab).`; }
+  // borders: whose land is in the way
+  if (!tryPath(base, transportCap(S, a.owner) * 2 >= a.regs.length)) {
+    const path = tryPath(all, transportCap(S, a.owner) * 2 >= a.regs.length) || [];
+    const blockers = [...new Set(path.filter(id => id !== dest && P[id].k === 'l' && !base(id)).map(id => P[id].own))].map(t => S.nations[t]?.name || t);
+    return `The route crosses ${blockers.join(', ') || 'foreign land'}, and we have no military access. Ask for access in Diplomacy, or go to war with them.`;
+  }
+  // zone of control and blockades
+  if (!a.owner.startsWith('REB')) {
+    const hf = new Set(); for (const p of P) if (p && p.k === 'l' && projectsZoc(S, p) && typeof p.ctrl === 'string' && !p.ctrl.startsWith('REB') && atWarWith(S, a.owner, p.ctrl)) hf.add(p.id);
+    if (hf.size) { const near = [...hf].filter(id => P[id].adj.includes(a.loc) || P[id].adj.some(j => P[a.loc].adj.includes(j)));
+      const f = near[0] ?? [...hf][0]; return `The enemy fort at ${P[f].name} (level ${fortLevel(S, P[f])}) blocks the way: hostile forts project a zone of control. Siege it first, or march into its province.`; }
+  }
+  if (!tryPath(base, true)) return 'An enemy fleet controls the sea crossing. Defeat it or wait for it to leave.';
+  return `The army cannot reach ${q.name} right now.`;
+}
 function speed(S, a) {
   const art = a.regs.filter(r => r.type === 'art').length;
   const n = S.nations[a.owner];
-  return C.speedKmPerDay * (art / Math.max(1, a.regs.length) > 0.25 ? 1 - C.artSpeedPenalty : 1) * (a.retreat ? 1.2 : 1) * (1 + (n ? mod(n, 'movement') : 0));
+  return C.speedKmPerDay * (art / Math.max(1, a.regs.length) > 0.25 ? 1 - C.artSpeedPenalty : 1) * (a.retreat ? 1.2 : 1) * (a.forced ? 1.5 : 1) * (1 + (n ? mod(n, 'movement') : 0));
 }
 const terrainCost = t => t === undefined ? 1 : (t === 'mountains' ? 1.6 : ['hills', 'forest', 'marsh', 'jungle'].includes(t) ? 1.25 : 1);
 
 // ---------- daily ----------
 export function militaryDay(S) {
+  if (S.date.d === 1) for (const a of Object.values(S.armies)) { if (a.drilling && !a.path.length && !a.battle) a.drill = Math.min(100, (a.drill || 0) + 3); else if (a.path.length) a.drill = Math.max(0, (a.drill || 0) - 1); }
   for (const a of Object.values(S.armies)) {
     if (a.battle || !a.path.length) continue;
     a.prog += speed(S, a);
     const next = S.provinces[a.path[0]], d = km(S.provinces[a.loc].ll, next.ll) * terrainCost(next.t);
     if (a.prog >= d) {
       a.prog = 0; a.from = a.loc; a.loc = a.path.shift(); a.arrived = S.day;
+      if (a.forced) { const o = S.nations[a.owner]; if (o) { o.pts.mil = Math.max(0, o.pts.mil - 2); if (o.pts.mil < 2) a.forced = false; } }
       if (!a.path.length) a.retreat = false;
     }
   }
@@ -138,7 +172,10 @@ function deploy(S, ids) {
   const backArt = [];
   for (const r of art) { if (front.length < w) front.push(r); else backArt.push(r); }
   const general = S.armies[leader]?.general || null;
-  return { regs, live, front, backArt, st, owner, n, general };
+  // army drill (0–100): up to +10% damage dealt and −25% damage taken
+  let drill = 0, men = 0; for (const id of ids) { const a = S.armies[id]; if (a) { drill += (a.drill || 0) * menOf(a); men += menOf(a); } } drill = men ? drill / men / 100 : 0;
+  const dealt = (1 + 0.1 * drill) * (1 + (n ? mod(n, 'damageDealt') : 0)), taken = (1 - 0.25 * drill) * (1 + (n ? mod(n, 'damageTaken') : 0));
+  return { regs, live, front, backArt, st, owner, n, general, dealt, taken };
 }
 
 function battleDay(S, b) {
@@ -166,7 +203,8 @@ function damage(S, X, Y, roll, phase) {
   const tm = t => 1 + (X.n ? mod(X.n, { inf: 'infantry', cav: 'cavalry', art: 'artillery' }[t]) : 0);
   for (const u of X.front) total += base * (u.str / 1000) * X.st.units[u.type][phase] * (u.type === 'art' ? artMult : 1) * tm(u.type);
   if (phase === 'fire') for (const u of X.backArt) total += base * (u.str / 1000) * X.st.units.art.fire * C.artBackRowMult * artMult * tm('art');
-  return total * X.st.discipline / (0.5 + Y.st.tactics * 0.5) * 0.45;
+  // military tactics = base tactics × discipline (reference/eu4_engine_internals_1444.Rmd)
+  return total * X.st.discipline * X.dealt * Y.taken / (0.5 + Y.st.tactics * Y.st.discipline * 0.5) * 0.45;
 }
 function apply(Y, dmg, attackerMorale) {
   const front = Y.front.filter(r => r.str > 0); if (!front.length) return;
@@ -242,7 +280,7 @@ function siegeDay(S) {
       if (p.own === S.player || owner === S.player) log(S, `${p.name} ${newCtrl === p.own ? 'liberated' : 'occupied'} by ${S.nations[owner]?.name || 'rebels'}.`, owner); };
     if (fort === 0) { if (sg.days >= 15) capture(); continue; }
     // a siege phase every 30 days, faster with siege ability, slower against stout defenders
-    const interval = Math.max(10, Math.round(Math.min(30, 15 * fort) / (1 + (by ? mod(by, 'siege') : 0)) * (1 + (def ? mod(def, 'fortDefense') : 0))));
+    const interval = Math.max(3, Math.round(Math.min(30, 15 * fort) / (1 + (by ? mod(by, 'siege') : 0)) * (1 + (def ? mod(def, 'fortDefense') : 0))));
     if (sg.days % interval) continue;
     sg.progress++;
     const art = list.reduce((s, a) => s + a.regs.filter(r => r.type === 'art').length, 0);

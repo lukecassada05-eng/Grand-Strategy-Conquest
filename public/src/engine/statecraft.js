@@ -128,7 +128,7 @@ const relGroup = r => ({ catholic: 'c', protestant: 'c', reformed: 'c', orthodox
 export function royalMarriage(S, n, tag) {
   const T = S.nations[tag]; initStatecraft(T);
   if (n.marriages.includes(tag)) return 'Already married';
-  if (relGroup(n.rel) !== relGroup(T.rel)) return 'Royal marriages need related faiths';
+  if (relGroup(n.rel) !== relGroup(T.rel) && n.tag !== 'TRE' && T.tag !== 'TRE') return 'Royal marriages need related faiths (only Trebizond may marry heathens)';
   if (n.gov !== 'monarchy' || T.gov !== 'monarchy') return 'Both must be monarchies';
   if (T.tag !== S.player && opinion(S, tag, n.tag) < 0) return `${T.name} refuses the match`;
   n.marriages.push(tag); T.marriages.push(n.tag); return null;

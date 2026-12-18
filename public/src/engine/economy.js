@@ -2,7 +2,7 @@
 // monarch points, tech, institutions, coring, colonies, unrest.
 import { CONFIG } from '../data/config.js';
 import { TECH_GROUPS } from './state.js';
-import { devOf, isLand, provsOf, mod, addMod, log, setOwner, alive, atWar, armyAgg } from './core.js';
+import { devOf, isLand, provsOf, mod, addMod, log, setOwner, alive, atWar, armyAgg, neighbours } from './core.js';
 import { navalUpkeep } from './navy.js';
 import { fortLevel } from './military.js';
 
@@ -50,19 +50,23 @@ export function provinceProd(S, p, n) {
   if (p.g === 'gold') return p.d[1] * 0.6 * (1 - autonomy(p, n.tag)) / 12;
   return provinceGoods(p) * (S.prices[p.g] || 2.5) * (1 + mod(n, 'production')) * (1 - autonomy(p, n.tag)) / 12;
 }
-export function tradePower(S, p, n) { return (devOf(p) * 0.2 + (p.coast ? 1 : 0)) * (1 + (p.bld.marketplace ? 0.5 : 0) + (p.bld.trade_depot ? 0.5 : 0)) * (1 + mod(n, 'trade')) * (occupied(p) ? 0.5 : 1); }
+export function tradePower(S, p, n) { return (devOf(p) * 0.2 + (p.coast ? 1 : 0)) * (p.tc ? 2 : 1) * (1 + (p.bld.marketplace ? 0.5 : 0) + (p.bld.trade_depot ? 0.5 : 0)) * (1 + mod(n, 'trade')) * (occupied(p) ? 0.5 : 1); }
 
 export function forceLimit(S, n) { return Math.round(6 + n.dev / 10 + mod(n, 'forceLimit')); }
 export function regimentsOf(S, tag) { const e = armyAgg(S).get(tag); return e ? { inf: e.inf, cav: e.cav, art: e.art, merc: e.merc } : { inf: 0, cav: 0, art: 0, merc: 0 }; }
 export function upkeep(S, n) { const c = regimentsOf(S, n.tag), u = CONFIG.military.upkeep, fl = forceLimit(S, n), regs = c.inf + c.cav + c.art; const over = regs > fl ? 1 + 3 * (regs - fl) / Math.max(fl, 1) : 1; return (c.inf * u.inf + c.cav * u.cav + c.art * u.art + c.merc * 0.25) * over * (1 + n.inflation) * (1 + mod(n, 'upkeep')); }
 
 export function techCost(S, n, cat) {
+  // reference/eu4_engine_internals_1444.Rmd: base 600; +10% per year ahead of time; −5% per level behind the most
+  // advanced neighbour (max −75%); +1% per year since each unembraced institution appeared (max +50% each)
   const lvl = n.tech[cat] + 1, expectedYear = 1444 + (lvl - 3) * 11.5;
-  const ahead = Math.max(0, expectedYear - S.date.y) / 1 * 0.03;
-  const missing = S.institutions.filter(i => !n.inst.includes(i)).length;
-  return Math.round(600 * (TECH_GROUPS[n.techGroup] || 1) * (1 + 0.1 * missing) * (1 + ahead) * (1 + mod(n, 'techCost')));
+  const ahead = Math.max(0, expectedYear - S.date.y) * 0.1;
+  let best = 0; for (const t of neighbours(S, n.tag)) { const x = S.nations[t]; if (x?.alive) best = Math.max(best, x.tech[cat]); }
+  const behind = Math.min(0.75, Math.max(0, best - n.tech[cat]) * 0.05);
+  const inst = S.institutions.filter(i => !n.inst.includes(i)).reduce((s, i) => s + Math.min(0.5, Math.max(0, S.date.y - (S.instYear?.[i] ?? INSTITUTIONS.find(x => x.id === i)?.year ?? S.date.y)) * 0.01), 0);
+  return Math.round(600 * (TECH_GROUPS[n.techGroup] || 1) * (1 + inst) * (1 + ahead) * Math.max(0.25, 1 - behind + mod(n, 'techCost')));
 }
-export const devCost = (p, n) => { const d = devOf(p); return Math.round(E.devCost * (1 + 0.04 * d + Math.pow(Math.max(0, d - 20), 1.5) * 0.02) * (1 + (n ? mod(n, 'devCost') : 0))); };
+export const devCost = (p, n) => { const d = devOf(p), over = Math.max(0, d - 10); return Math.max(3, Math.round(E.devCost * (1 + 0.03 * over * (1 + Math.floor(over / 10) * 0.5)) * Math.max(0.1, 1 + (n ? mod(n, 'devCost') : 0)))); };
 
 // ---------- trade ----------
 function tradeMonth(S) {
@@ -104,7 +108,7 @@ export function economyMonth(S) {
   // institutions appear and spread
   for (const inst of INSTITUTIONS) {
     if (S.date.y >= inst.year && !S.institutions.includes(inst.id)) {
-      S.institutions.push(inst.id);
+      S.institutions.push(inst.id); (S.instYear ||= {})[inst.id] = S.date.y;
       const best = institutionOrigin(S, inst);
       if (inst.id === 'feudalism') { for (const p of S.provinces) if (isLand(p) && p.own && FEUDAL_TECH.has(S.nations[p.own]?.techGroup)) p.inst.push('feudalism'); continue; }
       if (best) best.inst.push(inst.id);
@@ -134,15 +138,15 @@ function nationMonth(S, n) {
     if (p.colony) continue;
     if (p.k !== 'l') continue;
     const terr = n.states && p.sa != null && p.sa >= 0 && !n.states.includes(p.sa) ? 0.5 : 1; // territories yield half
-    if (!occupied(p)) { tax += provinceTax(S, p, n) * terr; prod += provinceProd(S, p, n) * terr; }
+    if (!occupied(p)) { tax += provinceTax(S, p, n) * terr * (p.tc ? 0.1 : 1); prod += provinceProd(S, p, n) * (p.tc ? 1 : terr); } // trade companies: full goods, a tenth of the tax
     if (p.g === 'gold') gold++;
     mp += p.d[2] * E.manpowerPerDev * (1 + (p.bld.barracks ? 0.5 : 0) + (p.bld.training_fields ? 0.5 : 0)) * (1 - autonomy(p, n.tag)) * terr;
-    forts += p.mothball ? (p.fort + (p.bld.fort ? 2 : 0)) * 0.5 : fortLevel(S, p);
+    { const lv = fortLevel(S, p) - (p.fort || 0); if (lv > 0) forts += (lv / 2) * (p.mothball ? 0.5 : 1); }
     for (const i of p.inst) instDev[i] = (instDev[i] || 0) + d;
     // coring
-    if (p.coreProgress && p.coreProgress.tag === n.tag && !occupied(p)) { if (++p.coreProgress.months >= E.coreYears * 12 * (1 + mod(n, 'coreTime'))) { p.cores.push(n.tag); p.coreProgress = null; } }
+    if (p.coreProgress && p.coreProgress.tag === n.tag && !occupied(p)) { if (++p.coreProgress.months >= Math.max(6, E.coreYears * 12 * (1 + mod(n, 'coreTime')))) { p.cores.push(n.tag); p.coreProgress = null; } }
     // unrest
-    p.unrest = Math.max(0, (p.cores.includes(n.tag) ? 0 : 2) + (p.r !== n.rel ? 2 : 0) + n.warExhaustion * 0.5 - n.stab + mod(n, 'unrest') + (n.overextension || 0) * 0.05 - (terr < 1 ? 1 : 0) - ((p.suppressUntil || 0) > S.day ? 5 : 0));
+    p.unrest = Math.max(0, (p.cores.includes(n.tag) ? 0 : 2) + (p.r !== n.rel ? 2 : 0) + n.warExhaustion * 0.5 - n.stab + mod(n, 'unrest') + (n.overextension || 0) * 0.05 - (terr < 1 ? 1 : 0) - ((p.suppressUntil || 0) > S.day ? 5 : 0) - ((p.recentUprising || 0) > S.day ? 100 : 0));
   }
   n.dev = dev; n.nprov = ids.length;
   n.overextension = Math.max(0, ids.filter(id => !S.provinces[id].cores.includes(n.tag)).reduce((a, id) => a + devOf(S.provinces[id]), 0) - 0) / Math.max(dev, 1) * 100;
@@ -150,9 +154,9 @@ function nationMonth(S, n) {
   for (const i of S.institutions) if (!n.inst.includes(i) && (instDev[i] || 0) >= dev * 0.5) { n.inst.push(i); if (n.tag === S.player) log(S, `We have embraced the ${i.replace('_', ' ')}.`, n.tag); }
   // vassal tribute
   let tribute = 0;
-  if (n.subjectOf && n.subjectType === 'vassal') { tribute = tax * 0.1; const o = S.nations[n.subjectOf]; if (o) o.treasury += tribute * (1 + mod(o, 'vassalIncome')); }
+  if (n.subjectOf && ['vassal', 'appanage', 'tributary'].includes(n.subjectType)) { tribute = tax * (n.subjectType === 'tributary' ? 0.15 : 0.1); const o = S.nations[n.subjectOf]; if (o) o.treasury += tribute * (1 + mod(o, 'vassalIncome')); }
   const trade = n._trade || 0;
-  const advisors = advisorCost(S, n), army = upkeep(S, n), navy = navalUpkeep(S, n), fortCost = forts * 0.25 * Math.max(0.2, 1 + mod(n, 'fortMaint')), interest = n.loans.reduce((a, l) => a + l.amt * l.rate / 12, 0);
+  const advisors = advisorCost(S, n), army = upkeep(S, n), navy = navalUpkeep(S, n), fortCost = forts * Math.max(0.2, 1 + mod(n, 'fortMaint')), interest = n.loans.reduce((a, l) => a + l.amt * l.rate / 12, 0);
   const court = 1 + n.tech.adm * 0.05; // crown estates & tolls: keeps one-province minors solvent
     // going over the force limit also strains the realm: manpower recovers slower and inflation creeps up
   const regsNow = regimentsOf(S, n.tag), overFrac = Math.max(0, (regsNow.inf + regsNow.cav + regsNow.art) / Math.max(1, forceLimit(S, n)) - 1);
@@ -171,10 +175,12 @@ function nationMonth(S, n) {
   }
   // manpower
   n.maxManpower = (mp + mod(n, 'manpowerFlat')) * (1 + mod(n, 'manpower'));
-  n.manpower = Math.min(n.maxManpower, n.manpower + n.maxManpower / E.manpowerRecoveryMonths * ((n.bankruptUntil || 0) > S.day ? 0 : 1) * (1 - n.warExhaustion * 0.03) * Math.max(0.2, 1 - overFrac * 2));
+  n.manpower = Math.min(n.maxManpower, n.manpower + n.maxManpower / E.manpowerRecoveryMonths * ((n.bankruptUntil || 0) > S.day ? 0 : 1) * (1 + mod(n, 'manpowerRecovery')) * (1 - n.warExhaustion * 0.03) * Math.max(0.2, 1 - overFrac * 2));
   // monarch points
   const r = n.ruler; n.adv = n.adv || { adm: 0, dip: 0, mil: 0 };
-  for (const c of ['adm', 'dip', 'mil']) n.pts[c] = Math.min(999, n.pts[c] + 3 + r[c] + n.adv[c] + (mod(n, c + 'Pts') || 0));
+  const instPen = S.institutions.filter(i => !n.inst.includes(i)).reduce((s, i) => s + Math.min(50, Math.max(0, S.date.y - (S.instYear?.[i] ?? S.date.y))), 0);
+  const cap = 999 + Math.floor(instPen / 10) * 100;
+  for (const c of ['adm', 'dip', 'mil']) { const focus = n.focus ? (n.focus === c ? 2 : -1) : 0; n.pts[c] = Math.min(cap, n.pts[c] + Math.max(0, 3 + r[c] + n.adv[c] + focus + (mod(n, c + 'Pts') || 0))); }
   // war exhaustion & stability drift
   if (!atWar(S, n.tag)) n.warExhaustion = Math.max(0, n.warExhaustion - 0.1);
   n.prestige = Math.max(-100, Math.min(100, n.prestige * 0.995));
@@ -247,7 +253,7 @@ export function embrace(S, n, inst) {
 }
 
 // ---------- loans ----------
-export const loanRate = n => Math.max(0.005, E.loanInterest + mod(n, 'interest'));
+export const loanRate = n => Math.max(0.01, E.loanInterest + mod(n, 'interest')); // floor 1%
 // five cheap loans at 1% while the burghers hold the "Indebted to the Burghers" privilege
 export function takeLoan(S, n) {
   if (n.loans.length >= 10) return 'No banker will lend more';

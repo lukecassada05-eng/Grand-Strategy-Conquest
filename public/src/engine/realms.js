@@ -1,5 +1,6 @@
 // Great institutions of the world: the Holy Roman Empire, the Papacy, the Mandate of Heaven,
 // and what happens when rebels win (pretenders take the throne, separatists break away).
+import { integrate } from './diplomacy.js';
 import { alive, log, addMod, provsOf, devOf, setOwner, setCtrl, atWar, atWarWith, opinion, invalidate, areaShare, isLand, mod } from './core.js';
 import { newRuler } from './state.js';
 
@@ -11,7 +12,8 @@ export const HRE_REFORMS = [
   { id: 'peace', name: 'Perpetual Public Peace', text: 'Members can no longer declare war on each other.', member: { unrest: -1 } },
   { id: 'circles', name: 'Imperial Circles', text: 'Members: manpower +10%. Emperor: force limit +10.', member: { manpower: 0.1 }, emperor: { forceLimit: 10 } },
   { id: 'hereditary', name: 'Hereditary Emperorship', text: 'The imperial title no longer goes to election; it stays with the current dynasty.', emperor: { prestigeYearly: 1 } },
-  { id: 'renovatio', name: 'Renewal of the Empire', text: 'Every prince becomes a vassal of the Emperor. The Empire becomes one realm.', emperor: { morale: 0.1 } },
+  { id: 'revoke', name: 'Revoke the Privilegia', text: 'Every prince becomes a vassal of the Emperor, taking no diplomatic slots.', emperor: { morale: 0.1 } },
+  { id: 'renovatio', name: 'Renovatio Imperii', text: 'The Emperor annexes every vassal prince: the Empire becomes one realm.', emperor: { govCap: 0.1, morale: 0.1 } },
 ];
 export const hreMembers = S => alive(S).filter(n => n.hre);
 export const emperorOf = S => alive(S).find(n => n.emperor);
@@ -23,7 +25,11 @@ export function hreMonth(S) {
   const emp = emperorOf(S), mem = hreMembers(S);
   if (!emp) return;
   // imperial authority: grows in peace, shrinks when princes fight each other or the Emperor is not Catholic
-  let d = (0.12 + Math.min(0.15, mem.length * 0.002)) * (1 + mod(emp, 'iaGrowth'));
+  // IA gainers (reference): many princes, free cities; losers: heretic princes, foreigners holding imperial land
+  const free = mem.filter(m => m.gov === 'republic' && provsOf(S, m.tag).length <= 1).length;
+  const heretics = mem.filter(m => m.rel !== emp.rel).length;
+  let foreign = 0; for (const p of S.provinces) if (p && p.hreLand && p.own && !S.nations[p.own]?.hre) foreign++;
+  let d = (0.12 + Math.min(0.15, mem.length * 0.002) + Math.min(0.06, free * 0.005)) * (1 + mod(emp, 'iaGrowth')) - Math.min(0.1, heretics * 0.005) - Math.min(0.1, foreign * 0.005);
   let iw = 0; for (const w of S.wars) if (w.att.some(t => S.nations[t]?.hre) && w.def.some(t => S.nations[t]?.hre)) iw++;
   d -= Math.min(0.25, iw * 0.06);
   if (emp.rel !== 'catholic') d -= 0.1;
@@ -43,7 +49,8 @@ export function passReform(S, n) {
   const next = HRE_REFORMS[h.reforms.length]; if (!next) return 'All reforms passed';
   h.ia -= 50; h.reforms.push(next.id);
   news(S, 'Imperial Reform', `The Imperial Diet has passed the ${next.name}. ${next.text}`, n.tag);
-  if (next.id === 'renovatio') { for (const m of hreMembers(S)) if (m.tag !== n.tag && !m.subjectOf) { m.subjectOf = n.tag; m.subjectType = 'vassal'; m.subjectSince = 0; } h.dissolved = false; h.unified = true; invalidate(S); }
+  if (next.id === 'revoke') { for (const m of hreMembers(S)) if (m.tag !== n.tag && !m.subjectOf) { m.subjectOf = n.tag; m.subjectType = 'vassal'; m.subjectSince = 0; m.imperialVassal = true; } h.dissolved = false; invalidate(S); }
+  if (next.id === 'renovatio') { for (const m of hreMembers(S)) if (m.tag !== n.tag && m.subjectOf === n.tag) integrate(S, n.tag, m.tag); h.unified = true; invalidate(S); }
   return null;
 }
 export const hreNextReform = S => HRE_REFORMS[S.hre?.reforms.length || 0];
@@ -98,7 +105,8 @@ export function mandateMonth(S) {
   let occ = 0; for (const id of provsOf(S, e.tag)) if (S.provinces[id].ctrl !== e.tag) occ++; d -= Math.min(0.3, occ * 0.015);
   C.mandate = Math.max(0, Math.min(100, C.mandate + d));
   const m = C.mandate;
-  addMod(S, e, 'Mandate of Heaven', 2, m >= 50 ? { stabCost: -(m - 50) / 250, tax: (m - 50) / 500, unrest: -1 } : { unrest: (50 - m) / 15, stabCost: (50 - m) / 120 });
+  // below 50: +50% damage taken, −50% manpower (reference/eu4_diplomacy_religions_hre_policies.Rmd)
+  addMod(S, e, 'Mandate of Heaven', 2, m >= 50 ? { stabCost: -(m - 50) / 250, tax: (m - 50) / 500, production: (m - 50) / 500, manpower: (m - 50) / 500, unrest: -1 } : { unrest: (50 - m) / 15, stabCost: (50 - m) / 120, damageTaken: 0.5, manpower: -0.5 });
 }
 export function takeMandate(S, n) {
   const C = S.celestial; const old = S.nations[C.tag];
@@ -232,4 +240,16 @@ export function papalBuff(S, n, id) {
   if (id === 'stab') { if (n.stab >= 3) return 'Stability is at its maximum'; n.stab++; }
   else { const b = PAPAL_BUFFS.find(x => x[0] === id); if (!b) return 'Unknown favour'; addMod(S, n, b[1], 240, b[2]); }
   P.inf[n.tag] -= cost; return null;
+}
+
+// Dismantle the HRE: hold the Emperor's capital and every elector's capital that is not our ally
+export function canDismantle(S, n) {
+  const emp = emperorOf(S); if (!emp || emp.tag === n.tag || S.hre?.dissolved) return false;
+  const need = [emp, ...alive(S).filter(x => x.elector && x.tag !== n.tag && !n.allies.includes(x.tag))];
+  return need.every(x => { const c = S.provinces[x.capital]; return c && (c.ctrl === n.tag || n.allies.includes(c.ctrl) || c.own === n.tag); });
+}
+export function dismantleHRE(S, n) {
+  if (!canDismantle(S, n)) return "Occupy the Emperor's capital and every elector capital not allied to us first";
+  S.hre.dissolved = true; for (const m of alive(S)) { m.hre = false; m.elector = false; m.emperor = false; }
+  n.prestige = Math.min(100, n.prestige + 50); news(S, 'The Empire Dissolved', `${n.name} has dismantled the Holy Roman Empire.`, n.tag); invalidate(S); return null;
 }
