@@ -170,7 +170,7 @@ function nationMonth(S, n) {
     else { const amt = Math.max(50, Math.round(Math.abs(n.income.gross) * 12 * 0.4)); n.loans.push({ amt, rate: loanRate(n) }); n.treasury += amt; n.inflation += 0.001; }
   }
   // manpower
-  n.maxManpower = mp * (1 + mod(n, 'manpower'));
+  n.maxManpower = (mp + mod(n, 'manpowerFlat')) * (1 + mod(n, 'manpower'));
   n.manpower = Math.min(n.maxManpower, n.manpower + n.maxManpower / E.manpowerRecoveryMonths * ((n.bankruptUntil || 0) > S.day ? 0 : 1) * (1 - n.warExhaustion * 0.03) * Math.max(0.2, 1 - overFrac * 2));
   // monarch points
   const r = n.ruler; n.adv = n.adv || { adm: 0, dip: 0, mil: 0 };

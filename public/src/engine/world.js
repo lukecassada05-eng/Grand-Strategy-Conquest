@@ -1,4 +1,5 @@
 // Great powers, rulers, historical anchors ("momentum"), spawns, religion spread.
+import { integrate } from './diplomacy.js';
 import { CONFIG } from '../data/config.js';
 import { refreshIdeaMods, initStatecraft } from './statecraft.js';
 import { SPAWNS, HISTORY_ANCHORS, HISTORY_DECLINE } from '../data/events.js';
@@ -94,6 +95,8 @@ export function spawnsYear(S) {
     const size = Math.max(sp.army, Math.round(enemyRegs * 0.9));
     newArmy(S, sp.tag, take[0], Array.from({ length: size }, (_, i) => ({ type: i % 4 === 3 ? 'cav' : i % 8 === 6 && n.tech.mil >= 7 ? 'art' : 'inf', str: 1000, morale: 5 })));
     addMod(S, n, 'Rising Power', 240, { morale: 0.2, discipline: 0.05, ae: -0.5 });
+    if (sp.tag === 'NED') { // Dutch, Flemish and Frisian minors join the new Republic
+      for (const t of ['HLL', 'BAB', 'FLA', 'FIE', 'UTR', 'GEL', 'ZEE']) { const x = S.nations[t]; if (x?.alive && t !== S.player && (!x.subjectOf || victims.has?.(x.subjectOf) || [...victims].includes(x.subjectOf))) { x.subjectOf = null; integrate(S, 'NED', t); } } }
     if (sp.tag === 'NED') { for (const id of take) S.provinces[id].r = 'protestant'; news(S, 'The Dutch Revolt', `The provinces of the Low Countries have risen against ${[...victims].map(v => S.nations[v]?.name).join(' and ')} and proclaimed the Republic of the Netherlands.`, 'NED'); }
     log(S, `${sp.name} has risen in ${S.provinces[take[0]].name}!`, sp.tag, true);
     for (const v of victims) if (S.nations[v]?.alive) { declareWar(S, sp.tag, v, 'independence'); }

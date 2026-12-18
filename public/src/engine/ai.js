@@ -179,9 +179,10 @@ function war(S, n) {
     if (value <= 0) continue;
     const theirStr = sideStrength(S, t, n.tag, true);
     const ratio = myStr / Math.max(0.5, theirStr);
-    const need = CONFIG.ai.warRatio * (mod(n, 'siege') > 0 ? 0.75 : 1) * (t === S.player ? 1.15 : 1);
+    const sengoku = cb === 'sengoku';
+    const need = CONFIG.ai.warRatio * (sengoku ? 0.6 : 1) * (mod(n, 'siege') > 0 ? 0.75 : 1) * (t === S.player ? 1.15 : 1);
     if (ratio < need) continue;
-    const v = value * Math.min(3, ratio) / (1 + distTags(S, n.tag, t) / 1500) * (HIST_FRIENDS[n.tag + '|' + t] ?? 1);
+    const v = value * (sengoku ? 4 : 1) * Math.min(3, ratio) / (1 + distTags(S, n.tag, t) / 1500) * (HIST_FRIENDS[n.tag + '|' + t] ?? 1);
     if (v > bv) { bv = v; best = { t, cb }; }
   }
   if (best && bv > 8 && !hreForbidsWar(S, n.tag, best.t) && !shogunForbidsWar(S, n.tag, best.t)) declareWar(S, n.tag, best.t, best.cb);

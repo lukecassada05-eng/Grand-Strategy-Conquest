@@ -11,6 +11,7 @@ const yrs = y => Math.round(y * 365);
 export function hasTruce(S, a, b) { return (S.nations[a]?.truces[b] || 0) > S.day; }
 
 export function casusBelli(S, att, def) {
+  { const A = S.nations[att], B = S.nations[def]; if (S.shogun && !S.shogun.unified && A?.daimyo && (A.daimyo === B?.daimyo || (A.daimyo === def && S.shogun.authority < 40)) && S.shogun.authority < 80) return 'sengoku'; } // warring states: daimyos always have a reason to fight
   const A = S.nations[att], B = S.nations[def];
   const ids = provsOf(S, def);
   if (ids.some(id => S.provinces[id].cores.includes(att))) return 'reconquest';
@@ -23,6 +24,7 @@ export function casusBelli(S, att, def) {
   if (mod(A, 'holyWar') > 0 && A.rel !== B.rel && distTags(S, att, def) < 900) return 'holy_war'; // Deus Vult
   if (A.gov === 'tribal' && B.gov !== 'tribal' && A.techGroup === 'nomadic') return 'nomad';
   if (A.subjectOf === null && A.techGroup === 'western' && ['north_american', 'mesoamerican', 'andean', 'sub_saharan'].includes(B.techGroup) && S.date.y > 1490) return 'colonial';
+  if (A.tech.dip >= 23 && distTags(S, att, def) < 1500) return 'imperialism'; // global CB from diplomatic tech 23
   return null;
 }
 
@@ -86,6 +88,7 @@ export function warScore(S, w) {
 }
 
 // does `tag` border p, or own a coast on a sea zone that p also touches?
+const CB_COST = cb => cb === 'reconquest' || cb === 'holy_war' || cb === 'imperialism' ? 0.75 : cb === 'nationalism' ? 0.5 : 1;
 export function canReach(S, p, tag, cache = new Map()) {
   if (p.adj.some(j => S.provinces[j]?.own === tag)) return true;
   if (!p.coast) return false;
@@ -109,7 +112,7 @@ export function buildDemand(S, w, winnerSide, budget) {
     const to = occ && ok(p.ctrl) ? p.ctrl : [leader, ...win].find(x => ok(x) && (occ || p.claims.includes(x) || p.cores.includes(x) || p.adj.some(j => S.provinces[j].own === x)));
     if (!to) continue;
     const want = (p.claims.includes(to) ? 3 : 0) + (p.cores.includes(to) ? 4 : 0) + (p.adj.some(j => S.provinces[j].own === to) ? 2 : 0) + devOf(p) / 10 + (occ ? 1 : 0);
-    cands.push({ id, to, want, cost: Math.max(1, Math.round(provinceCost(S, p, loserDev) * (occ ? 1 : 1.5) * (1 + mod(S.nations[leader] || { mods: [] }, 'warscoreCost')))) });
+    cands.push({ id, to, want, cost: Math.max(1, Math.round(provinceCost(S, p, loserDev) * (occ ? 1 : 1.5) * (1 + mod(S.nations[leader] || { mods: [] }, 'warscoreCost')) * CB_COST(w.cb))) });
   }
   cands.sort((a, b) => b.want / b.cost - a.want / a.cost);
   const out = []; let cost = 0;
@@ -134,7 +137,7 @@ export function acceptsPeace(S, w, loserSide, cost) {
 export function aeFor(S, n, taker, p, from, cb) {
   const T = S.nations[taker]; if (!T || n.tag === taker) return 0;
   const d = km(S.provinces[n.capital].ll, p.ll); if (d > D.aeRadiusKm) return 0;
-  let ae = devOf(p) * 0.5 * (1 - d / D.aeRadiusKm * 0.7) * (n.rel === T.rel ? 1.5 : 1) * (cb === 'none' ? 2 : cb === 'reconquest' ? 0.5 : 1) * (1 + mod(T, 'ae'));
+  let ae = devOf(p) * 0.5 * (1 - d / D.aeRadiusKm * 0.7) * (n.rel === T.rel ? 1.5 : 1) * (cb === 'none' ? 2 : cb === 'reconquest' ? 0.25 : cb === 'nationalism' ? 0.5 : ['holy_war', 'imperialism'].includes(cb) ? 0.75 : 1) * (1 + mod(T, 'ae'));
   if (S.nations[from]?.hre && n.hre && !T.emperor) ae *= 1.5;
   if (n.tag === from) ae *= 0.5;
   return ae;
@@ -191,7 +194,7 @@ export function diplomacyMonth(S) {
     if (S.day - w.start > yrs(12) && Math.abs(warScore(S, w)) < 15 && ![...w.att, ...w.def].includes(S.player)) makePeace(S, w, 'att', null);
   }
   for (const n of alive(S)) {
-    for (const k in n.ae) { n.ae[k] -= D.aeDecayPerYear / 12; if (n.ae[k] <= 0 || !S.nations[k]?.alive) delete n.ae[k]; }
+    for (const k in n.ae) { n.ae[k] -= D.aeDecayPerYear / 12 * (1 + mod(n, 'improveRelations') + Math.max(0, n.prestige) / 200); if (n.ae[k] <= 0 || !S.nations[k]?.alive) delete n.ae[k]; }
     for (const k in n.truces) if (n.truces[k] < S.day) delete n.truces[k];
   }
 }
@@ -201,7 +204,7 @@ export function diplomacyYear(S) {
   S.coalitions = {};
   for (const t of alive(S)) {
     const leaderPenalty = t.rank === 1 ? 10 : 0;
-    const members = alive(S).filter(n => n.tag !== t.tag && (n.ae[t.tag] || 0) >= D.coalitionThreshold - leaderPenalty && !n.allies.includes(t.tag) && n.subjectOf !== t.tag && !n.subjectOf).map(n => n.tag);
+    const members = alive(S).filter(n => n.tag !== t.tag && (n.ae[t.tag] || 0) >= D.coalitionThreshold - leaderPenalty && opinion(S, n.tag, t.tag) < 0 && !hasTruce(S, n.tag, t.tag) && !n.allies.includes(t.tag) && n.subjectOf !== t.tag && !n.subjectOf).map(n => n.tag);
     if (members.length >= D.coalitionMin) {
       S.coalitions[t.tag] = members;
       for (const m of members) S.nations[m].allies = S.nations[m].allies.filter(x => x !== t.tag);

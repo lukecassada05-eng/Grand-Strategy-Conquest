@@ -7,6 +7,7 @@ import * as ECO from './economy.js';
 import { militaryDay, militaryMonth, recruit, moveArmy, newArmy, menOf } from './military.js';
 import * as MIL from './military.js';
 import * as LG from './lategame.js';
+import * as ST from './statics.js';
 import { diplomacyMonth, diplomacyYear, declareWar, casusBelli, makePeace, buildDemand, acceptsPeace, aiAcceptsAlliance, makeAlliance, breakAlliance, joinWar, warScore, hasTruce, emperorElection, integrate, peaceOptions, peaceAcceptance } from './diplomacy.js';
 import { aiNationMonth, aiArmies } from './ai.js';
 import { missionsMonth, completeMission, goalMet, treeOf } from './missions.js';
@@ -29,6 +30,7 @@ export function initGame(S) {
   for (const n of Object.values(S.nations)) { const c = S.provinces[n.capital]; if (c && n.alive && provsOf(S, n.tag).reduce((s, id) => s + devOf(S.provinces[id]), 0) >= 40) c.bld.fort = true; } // larger realms start with a castle (level 2) in the capital
   // the Burgundian Low Countries in 1444: Holland, Brabant and Flanders share the Duke of Burgundy
   for (const t of ['HLL', 'BAB', 'FLA']) { const x = S.nations[t]; if (x?.alive && S.nations.BUR?.alive) { x.subjectOf = 'BUR'; x.subjectType = 'union'; x.subjectSince = 0; x.allies = []; } }
+  ST.initStatics(S);
   STATES.initStates(S);
   RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S);
   NV.initNavies(S); RL.shogunInit(S);
@@ -61,9 +63,9 @@ export function tick(S) {
   if (S.date.d === 1) {
     economyMonth(S); militaryMonth(S); diplomacyMonth(S); missionsMonth(S); eventsMonth(S); rulersMonth(S); religionMonth(S);
     for (const n of alive(S)) { SC.estatesMonth(S, n); SC.missionaryMonth(S, n); SC.diplomacyExtrasMonth(S, n); }
-    RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S); RL.rebelsMonth(S); RL.shogunMonth(S); RL.doomMonth(S); DC.decisionsMonth(S); NV.navyMonth(S); LG.lateMonth(S);
+    RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S); RL.rebelsMonth(S); RL.shogunMonth(S); RL.doomMonth(S); DC.decisionsMonth(S); NV.navyMonth(S); LG.lateMonth(S); ST.staticsMonth(S);
     if (S.date.m % 6 === 1) for (const n of alive(S)) SC.refreshIdeaMods(S, n);
-    if (S.date.m === 1) { ideasYear(S); STATES.statesYear(S); SC.generalsYear(S); diplomacyYear(S); rankGreatPowers(S); pickRivals(S); historyYear(S); spawnsYear(S); LG.lateYear(S); }
+    if (S.date.m === 1) { ideasYear(S); STATES.statesYear(S); SC.generalsYear(S); diplomacyYear(S); rankGreatPowers(S); pickRivals(S); historyYear(S); spawnsYear(S); LG.lateYear(S); ST.staticsYear(S); }
   }
 }
 
@@ -139,12 +141,17 @@ export const act = {
   seizeLand: S => LG.seizeLand(S, S.nations[S.player]),
   grantLand: (S, e) => LG.grantLand(S, S.nations[S.player], e),
   goldenEra: S => LG.startGoldenEra(S, S.nations[S.player]),
+  faith: (S, id) => ST.setFaith(S, S.nations[S.player], id),
+  defender: S => ST.becomeDefender(S, S.nations[S.player]),
+  parliament: (S, id) => ST.passIssue(S, S.nations[S.player], id),
+  militarize: S => ST.militarize(S, S.nations[S.player]),
+  papal: (S, id) => RL.papalBuff(S, S.nations[S.player], id),
   repayLoan: S => { const n = S.nations[S.player], l = n.loans[0]; if (!l) return 'No loans'; if (n.treasury < l.amt) return `Needs ${l.amt} ducats`; n.treasury -= l.amt; n.loans.shift(); return null; },
   core(S, pid) { const n = S.nations[S.player], p = S.provinces[pid]; if (p.own !== n.tag) return 'Not our province'; if (p.cores.includes(n.tag)) return 'Already a core'; if (p.coreProgress) return 'Already coring'; if (p.ctrl !== n.tag) return 'The province is occupied';
     const c = coreCost(S, n, p); if (n.pts.adm < c) return `Needs ${c} ADM`; n.pts.adm -= c; p.coreProgress = { tag: n.tag, months: 0 }; return null; },
   assault(S, pid) { const p = S.provinces[pid]; if (!p.siege || p.siege.by !== S.player) return 'Not our siege'; return MIL.assault(S, p, Object.values(S.armies).filter(a => a.loc === pid && a.owner === S.player)); },
-  barrage(S, pid) { const n = S.nations[S.player], p = S.provinces[pid]; if (!p.siege || p.siege.by !== S.player) return 'Not our siege'; if (n.pts.mil < 50) return 'Needs 50 military power';
-    if (p.siege.barraged) return 'Already barraged this siege'; n.pts.mil -= 50; p.siege.barraged = true; p.siege.breach = Math.min(3, (p.siege.breach || 0) + 1); p.siege.status += 1; return null; },
+  barrage(S, pid) { const n = S.nations[S.player], p = S.provinces[pid]; if (!p.siege || p.siege.by !== S.player) return 'Not our siege'; const bc = Math.round(50 * (1 - 0.5 * (n.professionalism || 0) / 100)); if (n.pts.mil < bc) return `Needs ${bc} military power`;
+    if (p.siege.barraged) return 'Already barraged this siege'; n.pts.mil -= bc; p.siege.barraged = true; p.siege.breach = Math.min(3, (p.siege.breach || 0) + 1); p.siege.status += 1; return null; },
   mothball(S, pid) { const p = S.provinces[pid]; if (p.own !== S.player || !p.bld.fort) return 'No fortress here'; if (S.nations[S.player].atWar && !p.mothball) return 'Cannot mothball during a war';
     p.mothball = !p.mothball; invalidate(S); return null; },
   suppress(S, pid) { const n = S.nations[S.player], p = S.provinces[pid]; if (p.own !== n.tag) return 'Not our province'; if ((p.suppressUntil || 0) > S.day) return 'Already being suppressed'; const c = Math.round(10 + p.unrest * 6); if (n.pts.mil < c) return `Needs ${c} MIL`; n.pts.mil -= c; p.suppressUntil = S.day + 365 * 2; p.unrest = Math.max(0, p.unrest - 5); return null; },
@@ -155,7 +162,7 @@ export const act = {
   general: (S, armyId) => SC.recruitGeneral(S, S.nations[S.player], S.armies[armyId]),
   mercs(S, pid, count) { const n = S.nations[S.player], p = S.provinces[pid]; if (p.own !== n.tag || p.ctrl !== n.tag) return 'Must be our province'; const c = SC.mercCost(n, count); if (n.treasury < c) return `Need ${c} ducats`; n.treasury -= c; const regs = Array.from({ length: count }, (_, i) => ({ type: i % 4 === 3 ? 'cav' : 'inf', str: 1000, morale: 3, merc: true })); const ex = Object.values(S.armies).find(x => x.owner === n.tag && x.loc === pid && !x.battle); if (ex) ex.regs.push(...regs); else newArmy(S, n.tag, pid, regs); S._agg = null; return null; },
   missionary: (S, pid) => SC.sendMissionary(S, S.nations[S.player], pid),
-  annex(S, tag) { const n = S.nations[S.player], T = S.nations[tag]; if (!T || T.subjectOf !== n.tag) return 'Not our subject'; if ((T.subjectSince || 0) < 10) return 'They must be our subject for 10 years'; const cost = Math.round(T.dev * 6 * Math.max(0.3, 1 + mod(n, 'annexCost'))); if (n.pts.dip < cost) return `Need ${cost} DIP`; n.pts.dip -= cost; integrate(S, n.tag, tag); invalidate(S); return null; },
+  annex(S, tag) { const n = S.nations[S.player], T = S.nations[tag]; if (!T || T.subjectOf !== n.tag) return 'Not our subject'; { const yrs = T.subjectType === 'union' ? 50 : 10; if ((T.subjectSince || 0) < yrs) return `They must be our ${T.subjectType === 'union' ? 'union partner' : 'subject'} for ${yrs} years`; } const cost = Math.round(T.dev * 6 * Math.max(0.3, 1 + mod(n, 'annexCost'))); if (n.pts.dip < cost) return `Need ${cost} DIP`; n.pts.dip -= cost; integrate(S, n.tag, tag); invalidate(S); return null; },
   answerPopup(S, popup, choice) {
     if (popup.type === 'event') resolveEvent(S, popup, choice);
     if (popup.type === 'peace') { const w = S.wars.find(x => x.id === popup.war); if (w && choice === 0) makePeace(S, w, popup.side, popup.demand); }

@@ -81,7 +81,7 @@ export const absolutismOpen = S => S.date.y >= 1620;
 
 // ---------------- governing capacity ----------------
 // base, technology and rank (larger realms have more bureaucracy): roughly dev × 0.75 + 200
-export function govCap(S, n) { return Math.round((200 + 20 * n.tech.adm + Math.min(n.dev, 1500) * 0.75) * (1 + mod(n, 'govCap') + (n.absolutism || 0) * 0.002)); }
+export function govCap(S, n) { return Math.round((200 + mod(n, 'govCapFlat') + 20 * n.tech.adm + Math.min(n.dev, 1500) * 0.75) * (1 + mod(n, 'govCap') + (n.absolutism || 0) * 0.002)); }
 export function govUsed(S, n) {
   let u = 0;
   for (const id of provsOf(S, n.tag)) { const p = S.provinces[id]; let c = devOf(p) * (isTerritory(S, p) ? 0.25 : 1); if (p.bld.town_hall) c *= 0.5; else if (p.bld.courthouse) c *= 0.75; u += c; }
@@ -164,7 +164,7 @@ function disastersMonth(S) {
     const d = n.disaster; if (!d) continue;
     addMod(S, n, d.name, 2, d.fx);
     const rebels = Object.values(S.armies).some(a => a.owner === 'REB:' + n.tag);
-    if (n.stab >= 1 && !rebels && S.day - d.since > 180) { n.disaster = null; n.mods = n.mods.filter(m => m.name !== d.name); news(S, `The ${d.name} Ends`, `${n.name} has come through the ${d.name}.`, n.tag); }
+    if ((n.stab >= 1 && !rebels && S.day - d.since > 180) || S.day - d.since > 3650) { n.disaster = null; n.mods = n.mods.filter(m => m.name !== d.name); news(S, `The ${d.name} Ends`, `${n.name} has come through the ${d.name}.`, n.tag); }
   }
   // Unguarded Nomadic Frontier: Ming bordering an independent horde of 200+ development
   const M = S.celestial && S.nations[S.celestial.tag];

@@ -29,7 +29,8 @@ export function hreMonth(S) {
   if (emp.rel !== 'catholic') d -= 0.1;
   S.hre.ia = Math.max(0, Math.min(100, S.hre.ia + d));
   // effects of passed reforms (refreshed each month as membership changes)
-  const fxM = {}, fxE = { forceLimit: Math.round(mem.length / 6), prestigeYearly: 0.5 };
+  // the Emperor: per member state +1% tax (max +30%), +300 manpower and +1/3 force limit; empire rank (+400 governing capacity), +1 diplomatic reputation
+  const m = mem.length, fxM = {}, fxE = { tax: Math.min(0.3, 0.01 * m), manpowerFlat: 300 * m, forceLimit: Math.round(m / 3), govCapFlat: 400, diploRep: 1, prestigeYearly: 1, iaGrowth: 0 };
   for (const id of S.hre.reforms) { const r = HRE_REFORMS.find(x => x.id === id); for (const [k, v] of Object.entries(r.member || {})) fxM[k] = (fxM[k] || 0) + v; for (const [k, v] of Object.entries(r.emperor || {})) fxE[k] = (fxE[k] || 0) + v; }
   for (const n of mem) if (Object.keys(fxM).length) addMod(S, n, 'Imperial Reforms', 2, fxM);
   addMod(S, emp, 'Holy Roman Emperor', 2, fxE);
@@ -63,7 +64,7 @@ export function papacyMonth(S) {
     let best = null, bv = 0; for (const n of cath) { const v = P.inf[n.tag] || 0; if (v > bv) { bv = v; best = n.tag; } }
     if (best && best !== P.controller) { const first = !P.controller || S.day - (P.since || 0) < 365 * 6; P.controller = best; P.since = S.day; if (!first) news(S, 'A New Pope', `The conclave in Rome has elected a new Pope, a candidate backed by ${S.nations[best].name}. ${S.nations[best].name} now controls the Curia.`, best); }
   }
-  const c = S.nations[P.controller]; if (c?.alive && c.rel === 'catholic') addMod(S, c, 'Papal Controller', 2, { diploRep: 1, prestigeYearly: 1, tax: 0.05 });
+  const c = S.nations[P.controller]; if (c?.alive && c.rel === 'catholic') addMod(S, c, 'Curia Controller', 2, { diploRep: 1, prestigeYearly: 1, ae: -0.2, advisorCost: -0.1, techCost: -0.05, stabCost: -0.1 });
   for (const n of alive(S)) if (n.excommunicated && S.day > n.excommunicated) { n.excommunicated = 0; if (n.tag === S.player) log(S, 'The excommunication has been lifted.', n.tag); }
 }
 export function investCuria(S, n) {
@@ -164,7 +165,7 @@ const inJapan = (S, n) => { const p = S.provinces[n.capital]; return p && p.ll[0
 export const daimyos = S => alive(S).filter(n => n.daimyo === S.shogun?.tag && n.tag !== S.shogun?.tag);
 export function shogunInit(S) {
   const sh = S.nations.ASH?.alive ? 'ASH' : null; if (!sh) return;
-  S.shogun = { tag: sh, authority: 60 };
+  S.shogun = { tag: sh, authority: 35 }; // the Sengoku: a weak shogun, daimyos at each other's throats
   for (const n of alive(S)) if (n.tag !== sh && inJapan(S, n)) n.daimyo = sh;
 }
 export function shogunMonth(S) {
@@ -179,13 +180,13 @@ export function shogunMonth(S) {
   }
   const mem = daimyos(S);
   let warring = 0; for (const w of S.wars) if (w.att.some(t => S.nations[t]?.daimyo === G.tag) && w.def.some(t => S.nations[t]?.daimyo === G.tag)) warring++;
-  G.authority = Math.max(0, Math.min(100, G.authority + 0.1 + sh.stab * 0.03 - warring * 0.08));
+  G.authority = Math.max(0, Math.min(100, G.authority + 0.04 + sh.stab * 0.02 - warring * 0.05));
   // tribute while authority holds; loyal daimyos follow the Shogun to war
   if (G.authority >= 50) for (const n of mem) { const t = (n.income?.tax || 0) * 0.05; n.treasury -= t; sh.treasury += t; }
   addMod(S, sh, 'Shogun', 2, { prestigeYearly: 1, diploRep: G.authority >= 50 ? 1 : 0, unrest: G.authority < 30 ? 1 : 0 });
 }
 // daimyos keep the peace among themselves while the Shogun is strong
-export const shogunForbidsWar = (S, a, b) => { const G = S.shogun; if (!G || G.unified) return false; const A = S.nations[a], B = S.nations[b]; return G.authority >= 60 && ((A?.daimyo === G.tag && (B?.daimyo === G.tag || b === G.tag)) || (B?.daimyo === G.tag && a === G.tag)); };
+export const shogunForbidsWar = (S, a, b) => { const G = S.shogun; if (!G || G.unified) return false; const A = S.nations[a], B = S.nations[b]; return G.authority >= 80 && ((A?.daimyo === G.tag && (B?.daimyo === G.tag || b === G.tag)) || (B?.daimyo === G.tag && a === G.tag)); };
 export function shogunEnd(S) { if (S.shogun) S.shogun.unified = true; for (const n of Object.values(S.nations)) n.daimyo = null; }
 
 // ================= Aztec doom =================
@@ -220,4 +221,15 @@ export function doomVictory(S, tag) { if (S.doom?.[tag] !== undefined) S.doom[ta
 export function news(S, title, text, tag) {
   log(S, text, tag, true);
   if (S.player && S.nations[S.player]?.alive && !(S.muteNews)) S.popups.push({ type: 'info', title, text, news: true });
+}
+
+// papal favours bought with influence (20 years each), or instant stability
+export const PAPAL_BUFFS = [['usury', 'Usury Forgiven', { inflationReduction: 0.1, interest: -0.0025 }], ['taxes', 'Sanction for Increased Taxes', { tax: 0.15, buildCost: -0.1 }],
+  ['war', 'Sanction of War', { reinforce: 0.15, upkeep: -0.05 }], ['dynasty', 'Sanction for our Dynasty', { improveRelations: 0.1, stabCost: -0.05 }]];
+export function papalBuff(S, n, id) {
+  const P = S.papacy; if (!P || n.rel !== 'catholic') return 'Only Catholic realms deal with the Curia';
+  const cost = id === 'stab' ? 50 : 30; if ((P.inf[n.tag] || 0) < cost) return `Needs ${cost} papal influence`;
+  if (id === 'stab') { if (n.stab >= 3) return 'Stability is at its maximum'; n.stab++; }
+  else { const b = PAPAL_BUFFS.find(x => x[0] === id); if (!b) return 'Unknown favour'; addMod(S, n, b[1], 240, b[2]); }
+  P.inf[n.tag] -= cost; return null;
 }
