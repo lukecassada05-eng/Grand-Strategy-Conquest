@@ -2,8 +2,8 @@
 import { createState } from './engine/state.js';
 import { initGame, tick, act, serialize, deserialize, coreCost } from './engine/sim.js';
 import { devOf, provsOf, atWarWith, warsOf, opinion, alive, mod } from './engine/core.js';
-import { techCost, devCost, BUILDINGS, buildingCost, canBuild, forceLimit, regimentsOf, colonistsOf, coloniesActive, advisorPrice } from './engine/economy.js';
-import { warScore, buildDemand, casusBelli, hasTruce, peaceOptions, peaceAcceptance, aePreview } from './engine/diplomacy.js';
+import { techCost, devCost, BUILDINGS, buildingCost, canBuild, forceLimit, regimentsOf, colonistsOf, coloniesActive, advisorPrice, buildMonths } from './engine/economy.js';
+import { warScore, buildDemand, casusBelli, hasTruce, peaceOptions, peaceAcceptance, aePreview, annexPlan, maxDiplomats, dipBusy, relationsUsed, relationsLimit } from './engine/diplomacy.js';
 import { menOf, unitStats, supplyLimit, fortLevel } from './engine/military.js';
 import { SHIPS, fleetsOf, shipCount, navalForceLimit, navalUpkeep, transportCap } from './engine/navy.js';
 import { tradeView, maxMerchants, instPresence, embraceCost, INSTITUTIONS, loanRate } from './engine/economy.js';
@@ -19,8 +19,10 @@ import * as DLC from './engine/dlc.js';
 import { PAPAL_BUFFS } from './engine/realms.js';
 import * as RL from './engine/realms.js';
 import { nationalIdeasFor } from './data/ideas.js';
-import { ideaSlots, ideasTaken, nationalUnlocked, policiesAvailable, ESTATES, mercCost } from './engine/statecraft.js';
-import { HRE_REFORMS, hreMembers, emperorOf, hreNextReform, daimyos } from './engine/realms.js';
+import { ideaSlots, ideasTaken, nationalUnlocked, policiesAvailable, ESTATES, mercCost, estatesFor, estateName } from './engine/statecraft.js';
+import { successionRisks, claimants } from './engine/dynasty.js';
+import { rankOf, rankName, rankDiplomats, rankUpProblem, RANK_NAMES } from './engine/rank.js';
+import { HRE_REFORMS, hreMembers, emperorOf, hreNextReform, daimyos, reformCost, electorVotes } from './engine/realms.js';
 import { stateName, stateLimit, ownedStates, stateCost, isTerritory } from './engine/states.js';
 import { decisionState } from './engine/decisions.js';
 import { flagSVG } from './ui/flags.js';
@@ -211,6 +213,9 @@ function onPanelClick(e) {
     case 'recruit': err = act.recruit(S, selProv, A[0], A[1] || 1); break;
     case 'colonize': err = act.colonize(S, selProv); break;
     case 'fabricate': err = act.fabricate(S, selProv); break;
+    case 'demandUnlawful': err = act.demandUnlawful(S, selProv); break;
+    case 'grace': err = act.grace(S, A[0]); break;
+    case 'raiseRank': err = act.raiseRank(S); break;
     case 'tech': err = act.tech(S, A[0]); break;
     case 'stab': err = act.stability(S); break;
     case 'adv': { const n = S.nations[S.player]; n.adv = n.adv || { adm: 0, dip: 0, mil: 0 }; n.adv[A[0]] = Math.max(0, Math.min(3, n.adv[A[0]] + A[1])); break; }
@@ -270,7 +275,10 @@ function onPanelClick(e) {
     case 'ally': err = act.ally(S, A[0]); break;
     case 'rival': err = act.rival(S, A[0]); break;
     case 'mission': err = act.completeMission(S, A[0]); break;
-    case 'annex': if (confirm(`Annex ${S.nations[A[0]].name}?`)) err = act.annex ? act.annex(S, A[0]) : 'Not available'; break;
+    case 'annex': if (S.nations[S.player].annexes?.some(a => a.tag === A[0])) break; err = act.annex(S, A[0]); break;
+    case 'cancelAnnex': err = act.cancelAnnex(S, A[0]); break;
+    case 'recall': err = act.recallDiplomat(S, +A[0]); break;
+    case 'cancelBuild': err = act.cancelBuild(S, +A[0]); break;
     case 'tree': openTree(); return;
     case 'ideasWin': $('#ideas').hidden = false; renderIdeas(true); return;
     case 'estatesWin': $('#estates').hidden = false; renderEstates(true); return;
@@ -350,7 +358,7 @@ function render(force) {
   if (me) {
     $('#swatch').innerHTML = flagSVG(me, 30); $('#swatch').style.background = 'none'; $('#realmName').textContent = me.alive ? me.name : `${me.name} (fallen)`;
     const i = me.income || {}; const r = regimentsOf(S, me.tag);
-    const st = [['Treasury', `${fmt(me.treasury)} <small>${i.net >= 0 ? '+' : ''}${(i.net || 0).toFixed(1)}</small>`, me.treasury < 0], ['Manpower', `${fmt(me.manpower / 1000, 1)}k`], ['Army', `${r.inf + r.cav + r.art}/${forceLimit(S, me)}`], ['Stability', me.stab, me.stab < 0], ['Prestige', Math.round(me.prestige)], ['Admin', Math.floor(me.pts.adm)], ['Diplo', Math.floor(me.pts.dip)], ['Military', Math.floor(me.pts.mil)], ['Rank', me.rank ? `#${me.rank}${me.rank <= 8 ? ' Great Power' : ''}` : '-']];
+    const st = [['Treasury', `${fmt(me.treasury)} <small>${i.net >= 0 ? '+' : ''}${(i.net || 0).toFixed(1)}</small>`, me.treasury < 0], ['Manpower', `${fmt(me.manpower / 1000, 1)}k`], ['Army', `${r.inf + r.cav + r.art}/${forceLimit(S, me)}`], ['Stability', me.stab, me.stab < 0], ['Prestige', Math.round(me.prestige)], ['ADM', Math.floor(me.pts.adm)], ['DIP', Math.floor(me.pts.dip)], ['MIL', Math.floor(me.pts.mil)], ['Diplomats', `${Math.max(0, maxDiplomats(me) - dipBusy(me))}/${maxDiplomats(me)}`], ['Merchants', `${Object.keys(me.merch || {}).length}/${maxMerchants(me)}`], ['Rank', me.rank ? `#${me.rank}${me.rank <= 8 ? ' Great Power' : ''}` : '-']];
     $('#stats').innerHTML = st.map(([k, v, neg]) => `<div class="stat"><small>${k}</small><b class="${neg ? 'neg' : ''}">${v}</b></div>`).join('');
   } else { $('#realmName').textContent = 'Observer'; $('#stats').innerHTML = `<div class="stat"><small>Great Powers</small><b>${S.gp.map(t => esc(S.nations[t].name)).join(', ')}</b></div>`; }
   renderAlerts(me);
@@ -367,7 +375,7 @@ function renderAlerts(me) {
   if (ready.length) out.push(['good', `Mission ready: ${ready[0].title}${ready.length > 1 ? ` (+${ready.length - 1})` : ''}`, 'tree:']);
   { const unc = provsOf(S, me.tag).filter(id => !S.provinces[id].cores.includes(me.tag) && !S.provinces[id].coreProgress).length; if (unc) out.push(['', `${unc} province${unc > 1 ? 's' : ''} not yet cored`, 'tab:unrest']); }
   const dec = decisionState(S, me).filter(x => x.ok); if (dec.length) out.push(['good', `Decision available: ${dec[0].d.name}`, 'decisions:']);
-  if (me.emperor && S.hre && S.hre.ia >= 50 && hreNextReform(S)) out.push(['good', `Imperial reform ready: ${hreNextReform(S).name}`, 'world:']);
+  if (me.emperor && S.hre && S.hre.ia >= reformCost(S) && hreNextReform(S) && electorVotes(S).yes * 2 > electorVotes(S).total) out.push(['good', `Imperial reform ready: ${hreNextReform(S).name}`, 'world:']);
   const techs = ['adm', 'dip', 'mil'].filter(c => me.pts[c] >= techCost(S, me, c));
   if (techs.length) out.push(['good', `Can research ${techs.map(c => ({ adm: 'Administrative', dip: 'Diplomatic', mil: 'Military' }[c])).join(', ')} technology`, 'tab:tech']);
   if (colonistsOf(S, me) - coloniesActive(S, me.tag) > 0) out.push(['', 'Idle colonist: click an uncolonised province next to your coast', 'tab:economy']);
@@ -484,13 +492,17 @@ function renderProvince() {
   if (mine) {
     const c = devCost(p);
     h += `<div class="section"><h4>Develop (${c} points)</h4><div class="btns"><button data-act="dev:0" title="Spend ${c} Administrative power: +1 tax development (+${CONFIG.economy.taxPerDev} ducats a year)">Tax</button><button data-act="dev:1" title="Spend ${c} Diplomatic power: +1 production development (more goods, more trade value)">Production</button><button data-act="dev:2" title="Spend ${c} Military power: +1 manpower development (+${CONFIG.economy.manpowerPerDev} max manpower)">Manpower</button></div></div>`;
-    h += `<div class="section"><h4>Build</h4><div class="btns">${Object.entries(BUILDINGS).map(([k, b]) => p.bld[k] ? `<button disabled title="${b.fx}">${b.name} ✓</button>` : canBuild(me, p, k) ? `<button data-act="build:${k}" title="${b.fx}">${b.name} (${buildingCost(k)})</button>` : '').join('')}</div></div>`;
+    const PB = p.building; if (PB) { const tot = PB.until - PB.start, pc = Math.min(100, Math.round(100 * (S.day - PB.start) / tot)); h += `<div class="section"><h4>Under construction</h4><div class="row"><span>${BUILDINGS[PB.b].name}</span><span>${Math.max(0, Math.ceil((PB.until - S.day) / 30.4))} months left</span></div><div class="bar"><i style="width:${pc}%"></i></div><div class="btns"><button data-act="cancelBuild:${p.id}" title="Half the cost is refunded">Cancel</button></div></div>`; }
+    h += `<div class="section"><h4>Build</h4><div class="btns">${Object.entries(BUILDINGS).map(([k, b]) => p.bld[k] ? `<button disabled title="${b.fx}">${b.name} ✓</button>` : canBuild(me, p, k) ? `<button data-act="build:${k}" title="${b.fx}. Takes ${buildMonths(k, me)} months.">${b.name} (${buildingCost(k, me)})</button>` : '').join('')}</div></div>`;
     const cm = CONFIG.military.cost;
     h += `<div class="section"><h4>Recruit</h4><div class="btns"><button data-act="recruit:inf">Infantry (${cm.inf})</button><button data-act="recruit:inf:5">5 Infantry</button><button data-act="recruit:cav">Cavalry (${cm.cav})</button>${me.tech.mil >= 7 ? `<button data-act="recruit:art">Artillery (${cm.art})</button>` : ''}<button data-act="mercs:4" title="Hire 4 mercenary regiments at once. They use no manpower, but cost more upkeep and reinforce with ducats.">Hire 4 mercenaries (${mercCost(me, 4)})</button></div></div>`;
     if (p.coast) h += `<div class="section"><h4>Shipyard</h4><div class="btns">${Object.entries(SHIPS).map(([k, t]) => `<button data-act="ship:${k}" title="${t.name}: ${t.cost} ducats, upkeep ${t.upkeep}/month">${t.name} (${t.cost})</button>`).join('')}</div></div>`;
     if (p.r !== me.rel) h += `<div class="btns"><button data-act="missionary" title="Convert this province to ${me.rel}. Costs 1 ducat a month; slower in developed provinces.">${me.missionary?.prov === selProv ? `Converting… ${Math.round(me.missionary.progress * 100)}%` : 'Send missionary'}</button></div>`;
   } else if (me && p.own && !p.claims.includes(S.player) && p.adj.some(j => S.provinces[j].own === S.player)) {
-    h += `<div class="btns"><button data-act="fabricate">Fabricate claim (50 Diplo)</button></div>`;
+    h += `<div class="btns"><button data-act="fabricate" title="Takes a diplomat for 12 months">Fabricate claim (50 Diplo)</button></div>`;
+  }
+  if (me?.emperor && p.hreLand && p.own && !S.nations[p.own]?.hre && p.own !== S.player) h += `<div class="btns"><button data-act="demandUnlawful" title="A foreign realm holds imperial land. A much weaker realm will return it to the prince with a core on it; otherwise we gain a claim on it.">Demand unlawful territory</button></div>`;
+  if (false) {
   } else if (me && !p.own) {
     h += `<div class="btns"><button data-act="colonize" ${colonistsOf(S, me) - coloniesActive(S, me.tag) > 0 ? '' : 'disabled title="No free colonist"'}>Send colonist</button></div>`;
   }
@@ -508,7 +520,9 @@ function renderTab() {
     h += `<h3>${flagSVG(me, 30)} ${esc(me.name)}</h3><div class="note">${me.gov[0].toUpperCase() + me.gov.slice(1)} · ${me.rel} · ${me.techGroup.replace('_', ' ')} technology${me.emperor ? ' · Holy Roman Emperor' : me.hre ? ' · prince of the Empire' : ''}${me.subjectOf ? ` · ${({ union: 'junior partner of', tributary: 'tributary of', march: 'march of', appanage: 'appanage of', soyurghal: 'soyurghal of', brother: 'brother realm of' })[me.subjectType] || 'vassal of'} ${esc(S.nations[me.subjectOf]?.name || '')}` : ''}</div>`;
     if (S.doom?.[me.tag] !== undefined) h += sect(`Doom ${S.doom[me.tag].toFixed(0)}/100`, `<div class="bar loy ${S.doom[me.tag] > 50 ? 'low' : ''}"><i style="width:${S.doom[me.tag]}%"></i></div><p class="note">The gods must be fed. Doom rises every month; victories in battle (−3), conquered provinces (−5) and great sacrifices (−25, in Decisions) push it back. Above 50 it breeds unrest; at 100 the realm falls into crisis. Flower Wars give us a reason to fight every Mesoamerican neighbour.</p>`);
     if (me.daimyo) h += sect('Daimyo', `<p>We are a daimyo under the Shogun, ${esc(S.nations[me.daimyo]?.name || '')}. See the Shogunate button at the bottom right.</p>`);
-    h += sect('Ruler', KV([['Name', esc(me.ruler.name)], ['Age', me.ruler.age], ['Administrative', me.ruler.adm], ['Diplomatic', me.ruler.dip], ['Military', me.ruler.mil]]));
+    h += sect('Ruler', KV([['Name', esc(me.ruler.name)], ['House', esc(me.ruler.dynasty || '—')], ['Age', me.ruler.age], ['Administrative', me.ruler.adm], ['Diplomatic', me.ruler.dip], ['Military', me.ruler.mil]]));
+    { const up = rankUpProblem(S, me), r = rankOf(me); h += sect('Government rank', `<div class="row"><span>${rankName(me)}${me.emperor ? ' (as Holy Roman Emperor)' : ''}</span><span>${rankDiplomats(me)} diplomats</span></div>${r < 3 && !me.emperor ? `<div class="btns"><button data-act="raiseRank" ${up ? `disabled title="${esc(up)}"` : ''}>Raise to ${RANK_NAMES[(me.govRank || 1) + 1]} (${(me.govRank || 1) === 1 ? '100 development, 25 prestige, 400 ducats' : '300 development, 50 prestige, 1,000 ducats'})</button></div>${up ? `<p class="note">${esc(up)}</p>` : ''}` : ''}<p class="note">Duchies have 2 diplomats, Kingdoms 3, Empires 4. The Emperor holds Empire rank while he wears the crown.</p>`); }
+    h += sect('Heir', me.heir ? KV([['Name', esc(me.heir.name)], ['House', esc(me.heir.dynasty || me.ruler.dynasty || '—')], ['Age', me.heir.age + (me.heir.age < 15 ? ' (a regency council would rule until 15)' : '')], ['Administrative', me.heir.adm], ['Diplomatic', me.heir.dip], ['Military', me.heir.mil]]) : me.subjectType === 'union' ? '<p class="note">Our throne is held by our senior partner in the union.</p>' : ['monarchy', 'tribal'].includes(me.gov) ? `<p class="neg">There is no heir. If ${esc(me.ruler.name)} dies, a realm we are married to may inherit our throne. About 12% a year an heir is born while the ruler is 16–60.</p>${claimants(S, me).length ? `<p class="note">Claimants: ${claimants(S, me).map(c => `${esc(S.nations[c.tag].name)} ${c.chance}%`).join(', ')}</p>` : ''}` : '<p class="note">Our government has no hereditary heir.</p>');
     h += sect(`Stability ${me.stab}`, `${KV([['Prestige', Math.round(me.prestige)], ['War exhaustion', me.warExhaustion.toFixed(1), me.warExhaustion > 5 ? 'neg' : ''], ['Power projection', Math.round(me.powerProjection || 0)]])}<div class="btns"><button data-act="stab">Raise stability (${Math.round((100 + 20 * Math.max(0, me.stab)) * (1 + mod(me, 'stabCost')))} ADM)</button></div>`);
     h += sect('Advisors', `${['adm', 'dip', 'mil'].map(c => `<div class="row"><span>${{ adm: 'Administrative', dip: 'Diplomatic', mil: 'Military' }[c]} advisor, level ${me.adv?.[c] || 0}</span><span><button data-act="adv:${c}:-1">−</button> <button data-act="adv:${c}:1">+</button></span></div>`).join('')}<div class="note">Each level adds 1 power a month. Level 3 costs ${advisorPrice(S, 3).toFixed(1)} ducats a month.</div>`);
     h += sect('Monarch power', KV([['Administrative', Math.floor(me.pts.adm)], ['Diplomatic', Math.floor(me.pts.dip)], ['Military', Math.floor(me.pts.mil)]]));
@@ -568,7 +582,7 @@ function renderTab() {
   if (tab === 'subjects') {
     const mine = alive(S).filter(x => x.subjectOf === me.tag);
     if (me.subjectOf) h += `<div class="section"><h4>Our overlord</h4>${flagSVG(S.nations[me.subjectOf], 20)} <b>${esc(S.nations[me.subjectOf].name)}</b> <span class="pill ${me.subjectType}">${({ union: 'personal union', tributary: 'tributary', march: 'march', appanage: 'appanage', soyurghal: 'soyurghal', brother: 'brother realm' })[me.subjectType] || 'vassal'}</span><p class="note">${({ union: 'We share a ruler. We follow their wars, and after 50 years they may integrate us.', tributary: 'We send them yearly tribute but fight our own wars. They cannot annex us.', march: 'We guard their frontier: +20% morale, +5% discipline, faster reinforcement. We pay no tribute and cannot be annexed.' })[me.subjectType] || 'We pay 10% of our taxes as tribute and fight in their wars.'}</p></div>`;
-    h += sect('Our subjects', mine.length ? `<table class="tbl"><tr><th>Realm</th><th>Type</th><th>Years</th><th></th></tr>${mine.map(x => `<tr class="click" data-act="nation:${x.tag}"><td>${flagSVG(x, 16)} ${esc(x.name)}</td><td><span class="pill ${x.subjectType}">${({ union: 'Union', tributary: 'Tributary', march: 'March', appanage: 'Appanage', soyurghal: 'Soyurghal', brother: 'Brother realm' })[x.subjectType] || 'Vassal'}</span></td><td>${x.subjectSince || 0}</td><td>${(x.subjectSince || 0) >= 10 ? `<button data-act="annex:${x.tag}">Annex (${Math.round(x.dev * 6)} DIP)</button>` : ''}</td></tr>`).join('')}</table>` : '<span class="note">None.</span>');
+    h += sect('Our subjects', mine.length ? `<table class="tbl"><tr><th>Realm</th><th>Type</th><th>Years</th><th></th></tr>${mine.map(x => `<tr class="click" data-act="nation:${x.tag}"><td>${flagSVG(x, 16)} ${esc(x.name)}</td><td><span class="pill ${x.subjectType}">${({ union: 'Union', tributary: 'Tributary', march: 'March', appanage: 'Appanage', soyurghal: 'Soyurghal', brother: 'Brother realm' })[x.subjectType] || 'Vassal'}</span></td><td>${x.subjectSince || 0}</td><td>${(x.subjectSince || 0) >= 10 ? `<button data-act="annex:${x.tag}" title="Paid month by month: ${annexPlan(me, x).monthly} diplomatic power a month for ${annexPlan(me, x).months} months">${(ax => ax ? `Annexing ${ax.done}/${ax.months}${ax.stalled ? ' (paused: need diplomatic power)' : ''}` : false)(me.annexes?.find(a => a.tag === x.tag)) || `Annex (${annexPlan(me, x).total} DIP over ${annexPlan(me, x).months} months)`}</button>${me.annexes?.some(a => a.tag === x.tag) ? `<button data-act="cancelAnnex:${x.tag}">Stop</button>` : ''}` : ''}</td></tr>`).join('')}</table>` : '<span class="note">None.</span>');
     const all = alive(S).filter(x => x.subjectOf && S.nations[x.subjectOf]?.alive).sort((a, b) => S.nations[b.subjectOf].dev - S.nations[a.subjectOf].dev).slice(0, 40);
     h += sect('Subjects in the world', `<table class="tbl">${all.map(x => `<tr class="click" data-act="nation:${x.tag}"><td>${flagSVG(x, 14)} ${esc(x.name)}</td><td><span class="pill ${x.subjectType}">${({ union: 'union under', tributary: 'tributary of', march: 'march of', appanage: 'appanage of', soyurghal: 'soyurghal of', brother: 'brother realm of' })[x.subjectType] || 'vassal of'}</span></td><td>${flagSVG(S.nations[x.subjectOf], 14)} ${esc(S.nations[x.subjectOf].name)}</td></tr>`).join('')}</table><p class="note">The Subjects map mode shows overlords and their subjects; on the political map subjects carry thin stripes of their overlord's colour.</p>`);
   }
@@ -580,6 +594,13 @@ function renderTab() {
   }
   if (tab === 'diplomacy') {
     const t = selNation && S.nations[selNation]?.alive ? selNation : null;
+    if (me) { const tasks = me.dipTasks || [], ax = me.annexes || [], lbl = k => ({ improve: 'Improving relations with', claim: 'Fabricating a claim on' })[k];
+      h += `<div class="section"><h4>Diplomats ${dipBusy(me)}/${maxDiplomats(me)} busy · relations ${relationsUsed(S, me)}/${relationsLimit(me, S)}</h4>`;
+      h += tasks.map((x, k) => `<div class="row"><span>${lbl(x.kind)} ${esc(x.kind === 'claim' ? S.provinces[x.target].name : S.nations[x.target]?.name || x.target)}</span><span>${Math.max(0, Math.ceil((x.until - S.day) / 30.4))} mo <button data-act="recall:${k}">Recall</button></span></div>`).join('');
+      h += ax.map(a => `<div class="row"><span>Annexing ${esc(S.nations[a.tag]?.name || a.tag)}</span><span>${a.done}/${a.months}${a.stalled ? ' paused' : ''}</span></div>`).join('');
+      if (!tasks.length && !ax.length) h += '<p class="note">All diplomats are at home. Improving relations (6 months), fabricating a claim (12 months) and each annexation keep one busy.</p>';
+      if (relationsUsed(S, me) > relationsLimit(me, S)) h += `<p class="neg">Over the diplomatic relations limit: −${relationsUsed(S, me) - relationsLimit(me, S)} diplomatic power a month.</p>`;
+      h += '</div>'; }
     if (!t) {
       h += '<p class="note">Click a nation on the map to see diplomatic options.</p>';
       if (me) {
@@ -593,12 +614,12 @@ function renderTab() {
     }
     else {
       const n = S.nations[t];
-      h += `<h3>${flagSVG(n, 30)} ${esc(n.name)}</h3><div class="note">${esc(n.ruler.name)} · rank #${n.rank || '-'} · ${n.nprov} provinces · ${n.dev} development · ${n.rel}</div>`;
+      h += `<h3>${flagSVG(n, 30)} ${esc(n.name)}</h3><div class="note">${rankName(n)} · ${esc(n.ruler.name)}${n.ruler.dynasty ? ` of ${esc(n.ruler.dynasty)}` : ''} (${n.ruler.adm}/${n.ruler.dip}/${n.ruler.mil}) · heir: ${n.heir ? `${esc(n.heir.name)}, ${n.heir.age}` : 'none'} · rank #${n.rank || '-'} · ${n.nprov} provinces · ${n.dev} development · ${n.rel}</div>`;
       h += row('Opinion of us', me ? opinion(S, t, S.player) : '-') + row('Military tech', n.tech.mil) + row('Allies', n.allies.map(a => S.nations[a]?.name).join(', ') || 'none') + row('Rivals', n.rivals.map(a => S.nations[a]?.name).join(', ') || 'none') + (n.subjectOf ? row('Subject of', S.nations[n.subjectOf].name) : '') + (me?.ae?.[t] ? '' : '') + (n.ae[S.player] ? row('Aggressive expansion vs us', n.ae[S.player].toFixed(0)) : '');
       if (me && t !== S.player) {
         const atWar = atWarWith(S, S.player, t), cb = casusBelli(S, S.player, t);
         h += `<div class="btns">${atWar ? '' : `<button class="danger" data-act="war:${t}">${hasTruce(S, S.player, t) ? 'Truce in effect' : `Declare war${cb ? ` (${cb.replace('_', ' ')})` : ' (no casus belli: −2 stability)'}`}</button>`}<button data-act="ally:${t}">${me.allies.includes(t) ? 'Break alliance' : 'Propose alliance'}</button><button data-act="rival:${t}">${me.rivals.includes(t) ? 'Remove rival' : 'Declare rival'}</button></div>`;
-        h += `<div class="btns"><button data-act="improve:${t}" title="Spend 30 Diplomatic power: their opinion of us +12 (up to +50)">Improve relations</button><button data-act="marry:${t}" title="Opinion +25 both ways and a better chance of alliances. Needs related faiths and two monarchies.">${me.marriages?.includes(t) ? 'Royal marriage ✓' : 'Royal marriage'}</button><button data-act="guarantee:${t}" title="We join any war in which they are attacked. Their opinion of us rises.">${me.guarantees?.includes(t) ? 'Cancel guarantee' : 'Guarantee independence'}</button><button data-act="access:${t}" title="Lets our armies move through their land">${me.access?.includes(t) ? 'Military access ✓' : 'Ask for military access'}</button><button data-act="gift:${t}" title="Spend ducats: their opinion of us +25">Send gift</button><button data-act="insult:${t}" title="Their opinion of us −50 for 5 years. We gain prestige (more if they are our rival).">Insult</button><button data-act="supportRebels:${t}" title="2 ducats a month: unrest +2 in their realm">${me.supporting?.[t] ? 'Stop funding rebels' : 'Support rebels'}</button>${me.marriages?.includes(t) ? `<button data-act="breakMarriage:${t}">Break marriage</button>` : ''}${!n.subjectOf ? `<button data-act="vassalize:${t}" title="Needs their opinion ≥ 90, 100 DIP, and them much smaller than us">Offer vassalage</button>` : ''}${S.papacy?.controller === S.player && n.rel === 'catholic' ? `<button class="danger" data-act="excommunicate:${t}" title="Needs 100 papal influence">Excommunicate</button>` : ''}${n.subjectOf === S.player ? `<button data-act="annex:${t}" title="Spend ${Math.round(n.dev * 6)} Diplomatic power to take all their provinces peacefully (after 10 years as our subject)">Annex</button>` : ''}</div>`;
+        h += `<div class="btns">${me.emperor && n.hre && t !== S.player ? `<button data-act="grace:${t}" title="Costs 1 imperial authority: their opinion of us +50 (decays 1 a month)">Bestow Imperial Grace</button>` : ""}<button data-act="improve:${t}" title="Spend 30 Diplomatic power: their opinion of us +12 (up to +50)">Improve relations</button><button data-act="marry:${t}" title="Opinion +25 both ways and a better chance of alliances. Needs related faiths and two monarchies.">${me.marriages?.includes(t) ? 'Royal marriage ✓' : 'Royal marriage'}</button><button data-act="guarantee:${t}" title="We join any war in which they are attacked. Their opinion of us rises.">${me.guarantees?.includes(t) ? 'Cancel guarantee' : 'Guarantee independence'}</button><button data-act="access:${t}" title="Lets our armies move through their land">${me.access?.includes(t) ? 'Military access ✓' : 'Ask for military access'}</button><button data-act="gift:${t}" title="Spend ducats: their opinion of us +25">Send gift</button><button data-act="insult:${t}" title="Their opinion of us −50 for 5 years. We gain prestige (more if they are our rival).">Insult</button><button data-act="supportRebels:${t}" title="2 ducats a month: unrest +2 in their realm">${me.supporting?.[t] ? 'Stop funding rebels' : 'Support rebels'}</button>${me.marriages?.includes(t) ? `<button data-act="breakMarriage:${t}">Break marriage</button>` : ''}${!n.subjectOf ? `<button data-act="vassalize:${t}" title="Needs their opinion ≥ 90, 100 DIP, and them much smaller than us">Offer vassalage</button>` : ''}${S.papacy?.controller === S.player && n.rel === 'catholic' ? `<button class="danger" data-act="excommunicate:${t}" title="Needs 100 papal influence">Excommunicate</button>` : ''}${n.subjectOf === S.player ? `<button data-act="annex:${t}" title="Spend ${Math.round(n.dev * 6)} Diplomatic power to take all their provinces peacefully (after 10 years as our subject)">Annex</button>` : ''}</div>`;
       }
     }
     if (me) {
@@ -674,7 +695,7 @@ function renderIdeas(force) {
     if (g) { const G = IDEA_GROUPS[g.id];
       h += `<div class="igroup ${G.cat}"><h4>${esc(G.name)} <small>${G.cat.toUpperCase()}</small></h4><div class="pips">${G.ideas.map((_, j) => `<i class="${j < g.taken ? 'on' : ''}"></i>`).join('')}</div><ul>`;
       G.ideas.forEach((i, j) => { if (j <= g.taken) h += `<li class="${j < g.taken ? 'on' : ''}">${esc(i.name)}<small>${fxText(i.fx).map(p => esc(p.text)).join(', ')}</small></li>`; });
-      h += `</ul>${g.taken < 7 ? `<button data-act="buyIdea:${g.id}" ${me.pts[G.cat] >= cost ? '' : 'disabled'}>Adopt idea (${cost} ${G.cat.toUpperCase()})</button>` : `<div class="fxl">Complete: ${fxHtml(G.bonus)}</div>`}</div>`;
+      h += `</ul>${g.taken < G.ideas.length ? `<button data-act="buyIdea:${g.id}" ${me.pts[G.cat] >= cost ? '' : 'disabled'}>Adopt idea (${cost} ${G.cat.toUpperCase()})</button>` : `<div class="fxl">Complete: ${fxHtml(G.bonus)}</div>`}</div>`;
     } else if (k < slots) h += `<div class="igroup empty"><div>Empty slot<div class="pickgrid">${pickable.map(([id, G]) => `<button data-act="pickGroup:${id}" title="${esc(G.ideas.map(i => i.name).join(', '))}">${esc(G.name)}</button>`).join('')}</div></div></div>`;
     else h += `<div class="igroup empty locked">Unlocks at administrative technology ${[4, 7, 10, 13, 16, 19, 22, 25][k]}</div>`;
   }
@@ -689,10 +710,10 @@ function renderIdeas(force) {
 function renderEstates(force) {
   const me = S?.nations[S.player], el = $('#estatesBody'); if (!me || $('#estates').hidden) return;
   let h = `<p class="note">Estates above 60 loyalty grant their bonus; below 30 they hurt the realm. Privileges raise loyalty and influence. An estate with more than 80 influence and low loyalty may revolt.</p><p class="note">Crownland: <b>${LG.crownland(me)}%</b> — below 20% costs tax and order, above 50% helps absolutism. <button data-act="seizeLand">Seize land</button></p><div class="estgrid">`;
-  for (const [k, E] of Object.entries(ESTATES)) { const e = me.estates[k];
-    h += `<div class="estate"><h3>${E.name}</h3>Loyalty ${Math.round(e.loyalty)}<div class="bar loy ${e.loyalty < 30 ? 'low' : ''}"><i style="width:${e.loyalty}%"></i></div>Influence ${Math.round(e.influence)}<div class="bar"><i style="width:${e.influence}%"></i></div>`;
+  for (const k of estatesFor(me)) { const E = ESTATES[k], e = me.estates[k]; if (!e) continue;
+    h += `<div class="estate"><h3>${estateName(me, k)}</h3>Loyalty ${Math.round(e.loyalty)}<div class="bar loy ${e.loyalty < 30 ? 'low' : ''}"><i style="width:${e.loyalty}%"></i></div>Influence ${Math.round(e.influence)}<div class="bar"><i style="width:${e.influence}%"></i></div>`;
     h += `<div class="fxl">Loyal: ${fxHtml(E.good)}</div><div class="fxl" style="margin-bottom:6px">Disloyal: ${fxHtml(E.bad)}</div>`;
-    h += `<div class="fxl">Land: ${e.land ?? LG.ESTATE_LAND[k]}% <button data-act="grantLand:${k}" title="Give 5% crownland: loyalty +10">Grant land</button></div>`;
+    if (LG.ESTATE_LAND[k] != null) h += `<div class="fxl">Land: ${e.land ?? LG.ESTATE_LAND[k]}% <button data-act="grantLand:${k}" title="Give 5% crownland: loyalty +10">Grant land</button></div>`;
     for (const [id, name, fx, loy, inf, land] of E.priv) { const on = e.priv.includes(id);
       h += `<div class="priv"><span>${esc(name)}<br><span class="fxl">${fxHtml(fx)} · loyalty +${loy}, influence +${inf}${land ? ` · takes ${land}% crownland` : ''}</span></span><button data-act="${on ? 'revoke' : 'grant'}:${k}:${id}">${on ? 'Revoke' : 'Grant'}</button></div>`; }
     h += `<div class="btns" style="margin-top:8px"><button data-act="support:${k}" title="${esc(E.support[1])}. Loyalty −20, once every 10 years.">${esc(E.support[0])}</button></div></div>`;
@@ -715,9 +736,10 @@ function renderWorld(force) {
   const emp = emperorOf(S), mem = hreMembers(S), H = S.hre || { ia: 0, reforms: [] }, next = hreNextReform(S);
   let h = `<div class="wgrid"><section><h3>Holy Roman Empire</h3>`;
   h += emp ? `<p>${flagSVG(emp, 22)} Emperor: <b>${esc(emp.name)}</b>${me?.hre ? ' · we are a prince of the Empire' : ''}</p>` : '<p class="note">There is no Emperor.</p>';
-  h += `<p>Imperial authority ${H.ia.toFixed(0)}/100</p><div class="bar"><i style="width:${H.ia}%"></i></div><p class="note">${mem.length} members. Authority grows in peace and falls when princes fight each other. Each reform costs 50.</p><ol class="reforms">`;
+  h += `<p>Imperial authority ${H.ia.toFixed(0)}/100</p><div class="bar"><i style="width:${H.ia}%"></i></div><p class="note">${mem.length} members. Authority grows slowly in peace and falls when princes fight each other, heretics sit in the Diet, or foreigners hold imperial land.</p>`;
+  { const v = electorVotes(S); h += `<p>Next reform: <b>${reformCost(S)}</b> authority, a majority of electors, and 10 years since the last. Electors in favour: <b>${v.yes}/${v.total}</b> ${v.who.map(([t, y]) => `<span class="pill ${y ? 'ok' : 'bad'}" title="${esc(S.nations[t].name)}">${t}</span>`).join(' ')}</p><ol class="reforms">`; }
   HRE_REFORMS.forEach((r, k) => { h += `<li class="${k < H.reforms.length ? 'done' : k === H.reforms.length ? 'next' : ''}"><b>${esc(r.name)}</b><br><span class="note">${esc(r.text)}</span></li>`; });
-  h += `</ol>${me?.emperor && next ? `<button class="primary" data-act="reform" ${H.ia >= 50 ? '' : 'disabled'}>Pass ${esc(next.name)}</button>` : ''}</section>`;
+  h += `</ol>${me?.emperor && next ? `<button class="primary" data-act="reform" ${H.ia >= reformCost(S) ? '' : 'disabled'}>Pass ${esc(next.name)}</button>` : ''}</section>`;
   const P = S.papacy || { inf: {} }, ctrl = S.nations[P.controller];
   const top = Object.entries(P.inf).filter(([t]) => S.nations[t]?.alive && S.nations[t].rel === 'catholic').sort((a, b) => b[1] - a[1]).slice(0, 6);
   if (me && RL.canDismantle(S, me)) h += `<section><h3>Dismantle the Empire</h3><p class="note">We hold the Emperor's capital and every elector capital not allied to us.</p><button data-act="dismantleHRE">Dismantle the Holy Roman Empire</button></section>`;
@@ -736,6 +758,12 @@ function renderWorld(force) {
     if (worldTab === 'shogunate') { const G = S.shogun, sh = G && S.nations[G.tag], ds = daimyos(S).sort((a, b) => b.dev - a.dev);
       h = `<div class="wone"><section>${G?.unified ? '<p>Japan has been unified; the age of the daimyos is over.</p>' : sh ? `<p>${flagSVG(sh, 22)} Shogun: <b>${esc(sh.name)}</b></p><p>Shogunate authority ${G.authority.toFixed(0)}/100</p><div class="bar"><i style="width:${G.authority}%"></i></div><p class="note">Every Japanese clan is a daimyo under the Shogun. While authority is 60 or more the daimyos may not fight each other; at 50 or more they pay the Shogun 5% of their taxes. Wars between daimyos wear authority down. If the Shogun loses Kyoto, the daimyo holding it takes the title. Whoever holds 85% of Japan can unify it (Decisions).</p><h4>Daimyos</h4><div class="members">${ds.map(x => `<span class="mem" data-act="nation:${x.tag}">${flagSVG(x, 16)} ${esc(x.name)} <span class="note">${x.dev}</span></span>`).join('')}</div>` : '<p>There is no Shogun.</p>'}</section></div>`;
       $('#world h2').textContent = 'The Shogunate'; } }
+  if (worldTab === 'succession') {
+    const R = successionRisks(S);
+    h = `<div class="wone"><section><p class="note">Monarchs without an heir. If one dies, a realm tied to the throne by royal marriage may inherit it in a personal union (kin of the same house twice as likely), and the other claimants may go to war over it. Death risk is the chance this year.</p>`;
+    h += R.length ? `<table class="tbl"><tr><th>Realm</th><th>Ruler</th><th>Age</th><th>Death risk</th><th>Possible heirs to the throne</th></tr>${R.slice(0, 40).map(({ n, cl, risk }) => `<tr class="click${n.tag === S.player ? ' me' : ''}" data-act="nation:${n.tag}"><td>${flagSVG(n, 16)} ${esc(n.name)}</td><td>${esc(n.ruler.name)} <span class="note">${esc(n.ruler.dynasty || '')}</span></td><td>${n.ruler.age}</td><td>${risk}%</td><td>${cl.map(c => `${flagSVG(S.nations[c.tag], 14)} ${esc(S.nations[c.tag].name)} ${c.chance}%${c.kin ? ' (kin)' : ''}`).join(', ')}${cl.length > 1 ? ' <b class="neg">war likely</b>' : ''}</td></tr>`).join('')}</table>` : '<p>No throne is at risk: every heirless monarch lacks royal marriages to a foreign house.</p>';
+    h += '</section></div>'; $('#world h2').textContent = 'Succession Crises';
+  }
   if (force || el._h !== h) { el._h = h; el.innerHTML = h; }
 }
 
@@ -761,7 +789,7 @@ function renderPeace() {
   const enemy = S.nations[my === 'att' ? w.def[0] : w.att[0]];
   let verdict;
   if (peace.mode === 'concede') { const acc = peaceAcceptance(S, w, winSide, 0); const need = Math.round(Math.min(100, Math.max(0, acc.ws)) * 0.6); verdict = cost >= need ? ['ok', `${enemy.name} will accept`] : ['no', `${enemy.name} wants at least ${need}% (we offer ${cost}%)`]; }
-  else { const acc = peaceAcceptance(S, w, winSide, cost); verdict = cost > 100 ? ['no', 'More than 100% of warscore'] : acc.ok ? ['ok', `${enemy.name} will accept (willing up to ${acc.willing}%)`] : ['no', `${enemy.name} refuses: willing to give ${Math.max(0, acc.willing)}%`]; }
+  else { const acc = peaceAcceptance(S, w, winSide, cost); const capNote = acc.capitalHeld ? '' : ' Their capital is not occupied (−30).'; verdict = cost > 100 ? ['no', 'More than 100% of warscore'] : acc.ok ? ['ok', `${enemy.name} will accept (willing up to ${acc.willing}%)`] : ['no', `${enemy.name} refuses: willing to give ${Math.max(0, acc.willing)}%${capNote}`]; }
   const ae = peace.mode === 'demand' ? aePreview(S, w, winSide, chosenP) : [];
   const byOwner = new Map(); for (const c of o.provinces) { const t = S.provinces[c.id].own; (byOwner.get(t) || byOwner.set(t, []).get(t)).push(c); }
   let h = `<div class="ptop"><div>${flagSVG(S.nations[w.att[0]], 26)} <b>${esc(w.name)}</b> ${flagSVG(S.nations[w.def[0]], 26)}<span class="note"> · reason: ${esc((w.cb || 'none').replace('_', ' '))}</span></div><div class="wsbar"><i style="left:50%;width:${Math.abs(ws) / 2}%;${ws < 0 ? `transform:translateX(-100%)` : ''};background:${ws >= 0 ? 'var(--ok)' : '#c0473a'}"></i><span>Warscore ${ws.toFixed(0)}%</span></div>
