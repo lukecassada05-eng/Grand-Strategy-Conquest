@@ -95,6 +95,15 @@ for (const poly of polys) {
 }
 }
 if (GEO) cls.set(GEO.cls); else fillPolygons(land.features[0].geometry.coordinates, i => { cls[i] = 1; });
+// open the Turkish Straits: the reference map has the Sea of Marmara but closes the Bosporus and the Dardanelles
+// with a few land pixels; cut two narrow channels (map pixel coordinates in the reference geometry)
+if (GEO) { const CH = [[[2364, 517], [2369, 514.5], [2375, 512]], [[2337, 522], [2349, 521.5], [2360, 521]]]; let carved = 0;
+  for (const line of CH) for (let k = 1; k < line.length; k++) { const [ax, ay] = line[k - 1], [bx, by] = line[k], n = Math.ceil(Math.hypot(bx - ax, by - ay) * 3);
+    for (let t = 0; t <= n; t++) { const x = ax + (bx - ax) * t / n, y = ay + (by - ay) * t / n;
+      for (let dy = -1; dy <= 0; dy++) for (let dx = -1; dx <= 0; dx++) { const i = (Math.round(y) + dy) * W + Math.round(x) + dx; if (cls[i] === 1) { cls[i] = 0; carved++; } } } }
+  // and give the Sea of Marmara its true breadth (the reference draws it as a thin channel)
+  for (let y = 515; y <= 526; y++) for (let x = 2352; x <= 2380; x++) { if (((x - 2366) / 12.5) ** 2 + ((y - 520.5) / 4.6) ** 2 <= 1) { const i = y * W + x; if (cls[i] === 1) { cls[i] = 0; carved++; } } }
+  console.log('turkish straits opened:', carved, 'pixels'); }
 
 // ---------- 1b. lakes, relief, satellite colour, rivers ----------
 const RAW = path.join(__dir, 'data', 'raw');
@@ -390,7 +399,7 @@ for (const p of P) {
   for (const gg of TERRAIN) if (gg.t === 'marsh' && gg.boxes.some(bx => inBox(p.lon, p.lat, bx))) t = 'marsh';
   p.terrain = t;
   const gg = GOODS.find(g => inBox(p.lon, p.lat, g.box)); p.good = pickWeighted(gg.g);
-  if (p.coast && rand() < 0.25 && !['spices', 'cloves', 'silk', 'gold'].includes(p.good)) p.good = 'fish';
+  if (p.coast && rand() < 0.12 && !['spices', 'cloves', 'silk', 'gold', 'wine', 'cloth', 'wool', 'slaves', 'ivory'].includes(p.good)) p.good = 'fish';
   p.religion = RELIGION.find(r => inBox(p.lon, p.lat, r.box)).r;
 }
 
@@ -519,6 +528,10 @@ const NODES = [
   ['caribbean', -72, 18, ['sevilla']], ['mexico', -99, 19, ['caribbean']], ['panama', -80, 9, ['caribbean']], ['lima', -76, -12, ['panama']], ['cuiaba', -56, -15, ['brazil', 'la_plata']],
   ['brazil', -40, -10, ['ivory_coast']], ['la_plata', -58, -35, ['brazil']], ['chesapeake', -77, 38, ['north_atlantic']], ['st_lawrence', -72, 47, ['north_atlantic']], ['north_atlantic', -40, 50, ['english_channel']],
   ['ohio', -85, 40, ['chesapeake', 'st_lawrence']], ['mississippi', -91, 33, ['ohio', 'caribbean']], ['california', -120, 36, ['mexico']], ['hudson_bay', -90, 57, ['north_atlantic']], ['polynesia', -160, 0, ['lima', 'australia']], ['australia', 135, -25, ['moluccas']],
+  // EU4 nodes added: Pest, Xian, Chengdu, Lhasa, Burma, the Philippines, the Cape, the African Great Lakes, Patagonia, Amazonas, Rio Grande
+  ['pest', 20, 47, ['wien', 'ragusa']], ['xian', 108, 34.5, ['beijing', 'yumen']], ['chengdu', 104, 30.5, ['canton', 'xian', 'burma']], ['lhasa', 91, 30, ['doab', 'bengal']],
+  ['burma', 96, 20, ['bengal', 'siam']], ['philippines', 122, 12, ['canton', 'malacca']], ['cape', 22, -32, ['ivory_coast']], ['african_great_lakes', 30, -3, ['kongo', 'zanzibar']],
+  ['patagonia', -68, -45, ['la_plata']], ['amazonas', -62, -4, ['brazil']], ['rio_grande', -102, 29, ['mexico', 'mississippi']],
 ];
 const nodeIdx = Object.fromEntries(NODES.map((n, i) => [n[0], i]));
 for (const p of P) { if (p.kind !== 'land' && p.kind !== 'sea') continue; let bi = 0, bd = 1e18; const c = Math.cos(p.lat * Math.PI / 180);
