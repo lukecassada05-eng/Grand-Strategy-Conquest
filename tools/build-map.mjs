@@ -378,6 +378,10 @@ for (const p of P) {
   let k = 2, base = nm; while (used.has(nm)) nm = `${base} ${k++}`;
   used.add(nm); p.name = nm;
 }
+// no army crossing of the Channel between Dover and Calais (EU4 has none there)
+for (const [x, y] of [['Dover', 'South Calais']]) { const a = P.find(p => p.name === x), b = P.find(p => p.name === y);
+  if (a && b && a.straits?.includes(b.id)) { a.adj.delete(b.id); b.adj.delete(a.id); a.straits = a.straits.filter(k => k !== b.id); b.straits = b.straits.filter(k => k !== a.id); console.log('strait removed:', x, '-', y); } }
+
 
 // ---------- 6. terrain, goods, religion, development ----------
 const stList = P.filter(p => p.kind === 'land').map(p => p.st / p.px).sort((a, b) => a - b);
@@ -513,9 +517,9 @@ for (const id of landIds) {
 const NODES = [
   ['english_channel', 0.5, 50.8, []], ['north_sea', 4, 55, ['english_channel']], ['lubeck', 10.7, 54, ['english_channel']], ['baltic_sea', 20, 57, ['lubeck']],
   ['novgorod', 33, 59, ['baltic_sea', 'white_sea']], ['white_sea', 40, 65, ['north_sea']], ['champagne', 4, 48, ['english_channel', 'genoa']], ['bordeaux', -1, 44.5, ['english_channel']],
-  ['sevilla', -5.5, 37.5, ['bordeaux', 'genoa']], ['valencia', 0, 39.5, ['genoa', 'sevilla']], ['genoa', 9, 43.5, ['champagne']], ['venice', 12.5, 45, ['genoa', 'rheinland']],
+  ['sevilla', -5.5, 37.5, ['bordeaux', 'genoa']], ['valencia', 0, 39.5, ['genoa', 'sevilla']], ['genoa', 9, 43.5, []], ['venice', 12.5, 45, []], // end nodes, like the English Channel
   ['rheinland', 8, 50, ['english_channel', 'lubeck']], ['wien', 16, 48, ['venice', 'rheinland', 'saxony']], ['saxony', 13, 51, ['lubeck', 'rheinland']], ['krakow', 20, 50, ['saxony', 'wien', 'baltic_sea']],
-  ['kiev', 31, 50, ['krakow', 'novgorod', 'crimea']], ['crimea', 34, 45, ['constantinople', 'kiev']], ['constantinople', 29, 41, ['venice', 'ragusa']], ['ragusa', 18, 43, ['venice', 'wien']],
+  ['kiev', 31, 50, ['krakow', 'novgorod', 'crimea']], ['crimea', 34, 45, ['constantinople', 'kiev']], ['constantinople', 29, 41, ['venice', 'ragusa']], ['ragusa', 18, 43, ['venice', 'genoa']],
   ['kazan', 49, 55.5, ['novgorod', 'kiev']], ['astrakhan', 47, 46, ['crimea', 'kazan']], ['aleppo', 37, 36, ['constantinople', 'alexandria']], ['alexandria', 30, 30, ['venice', 'genoa', 'tunis']],
   ['tunis', 9, 35, ['genoa', 'sevilla', 'valencia']], ['safi', -8, 32, ['sevilla']], ['timbuktu', -3, 16, ['safi', 'tunis', 'ivory_coast']], ['ivory_coast', -2, 6, ['sevilla']],
   ['katsina', 8, 12, ['timbuktu', 'tunis']], ['kongo', 14, -6, ['ivory_coast']], ['zambezi', 32, -17, ['kilwa']], ['kilwa', 39, -8, ['zanzibar']], ['zanzibar', 40, -3, ['gulf_of_aden', 'gujarat']],
