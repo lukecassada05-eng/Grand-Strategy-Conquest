@@ -88,4 +88,23 @@ export const STATE_CENTERS = [
   ['Valley of Mexico', -99.1, 19.4], ['Oaxaca', -96.7, 17.1], ['Yucatán', -89.0, 20.5], ['Michoacán', -101.5, 19.5], ['Guatemala', -90.5, 14.8], ['Cuba', -79.5, 21.8],
   ['Hispaniola', -70.5, 19.0], ['Cusco', -72.0, -13.5], ['Quito', -78.5, -0.2], ['Chimú', -79.0, -8.1], ['Charcas', -65.3, -19.0], ['Chile', -71.0, -33.4],
   ['New Granada', -74.1, 4.6], ['Bahia', -38.5, -12.9], ['Pernambuco', -35.0, -8.0], ['Rio de la Plata', -58.4, -34.6],
+  ['Venezuela', -66.9, 10.0], ['Guiana', -58.0, 5.5], ['Amazonas', -60.0, -3.1], ['Pará', -48.5, -1.5], ['São Paulo', -46.6, -23.5], ['Minas Gerais', -44.0, -19.9],
+  ['Paraguay', -57.6, -25.3], ['Tucumán', -65.2, -26.8], ['Cuyo', -68.8, -32.9], ['Pampas', -62.0, -37.5], ['Patagonia', -68.0, -45.0], ['Araucania', -72.5, -38.7],
+  ['Lima', -77.0, -12.0], ['Collao', -70.0, -15.8], ['Panama', -79.5, 8.9], ['Honduras', -87.2, 14.1], ['Nicaragua', -86.2, 12.1], ['Jamaica', -77.3, 18.1], ['Puerto Rico', -66.5, 18.2],
+  ['Huasteca', -98.5, 21.9], ['Zacatecas', -102.6, 22.8], ['Sonora', -110.9, 29.1], ['Florida', -82.0, 28.5], ['Georgia Coast', -82.5, 32.0], ['Carolinas', -79.0, 35.0],
+  ['Virginia', -77.5, 37.5], ['Chesapeake', -76.5, 39.2], ['New Netherland', -74.0, 41.0], ['New England', -71.5, 42.5], ['Acadia', -65.0, 45.0], ['Laurentia', -72.0, 46.8],
+  ['Iroquoisia', -76.0, 42.8], ['Ohio', -82.0, 40.0], ['Illinois', -89.0, 40.0], ['Great Lakes', -85.0, 44.5], ['Mississippi', -90.5, 32.5], ['Louisiana', -91.5, 30.5],
+  ['Texas', -97.5, 30.5], ['Great Plains', -99.0, 40.0], ['Dakota', -100.0, 46.0], ['Rockies', -108.0, 41.0], ['California', -120.0, 36.5], ['Cascadia', -122.5, 46.5],
+  ['Rupert\'s Land', -95.0, 55.0], ['Labrador', -62.0, 53.5], ['Newfoundland', -56.0, 48.5],
+  // Sub-Saharan Africa
+  ['Jolof', -16.0, 15.0], ['Futa Toro', -14.0, 16.0], ['Futa Jallon', -12.0, 11.0], ['Mali', -7.5, 12.6], ['Timbuktu', -3.0, 16.8], ['Songhai', 0.0, 16.3],
+  ['Mossi', -1.5, 12.4], ['Gold Coast', -1.5, 6.0], ['Ivory Coast', -5.0, 6.5], ['Sierra Leone', -12.5, 8.5], ['Dahomey', 2.3, 7.0], ['Oyo', 4.0, 8.0], ['Benin', 5.6, 6.3],
+  ['Hausa', 8.5, 12.0], ['Kanem-Bornu', 13.5, 12.5], ['Air', 8.0, 17.0], ['Wadai', 20.8, 13.8], ['Darfur', 25.0, 13.6], ['Kordofan', 30.2, 13.2],
+  ['Cameroon', 11.5, 4.5], ['Kongo', 14.5, -5.5], ['Ndongo', 15.0, -9.5], ['Loango', 12.5, -3.5], ['Luba', 26.0, -7.5], ['Lunda', 23.0, -9.5], ['Kuba', 22.0, -4.5],
+  ['Great Lakes', 31.0, -1.0], ['Buganda', 32.5, 0.5], ['Kenya', 37.5, -0.5], ['Swahili Coast', 39.3, -6.5], ['Kilwa', 39.5, -9.0], ['Mozambique', 37.5, -15.0],
+  ['Mutapa', 31.0, -17.0], ['Zimbabwe', 30.5, -20.3], ['Lozi', 23.5, -15.5], ['Kalahari', 22.0, -23.0], ['Cape', 19.0, -33.5], ['Natal', 30.0, -29.0], ['Madagascar', 47.0, -19.0],
+  // Siberia, Tibet, Oceania
+  ['Sibir', 68.3, 58.2], ['Ob', 82.9, 55.0], ['Yenisei', 92.9, 56.0], ['Baikal', 105.0, 52.5], ['Yakutia', 129.7, 62.0], ['Okhotsk', 143.0, 59.4], ['Kamchatka', 158.6, 53.0],
+  ['Amur', 132.0, 49.5], ['Manchuria', 126.5, 46.0], ['Khalkha', 107.0, 47.9], ['Oirat Lands', 92.0, 47.5], ['Kumul', 93.5, 42.8], ['Tibet', 91.1, 29.6], ['Kham', 97.0, 31.0], ['Amdo', 101.8, 36.6],
+  ['New South Wales', 150.5, -33.5], ['Victoria', 145.0, -37.5], ['Queensland', 149.0, -23.0], ['Western Australia', 116.0, -31.5], ['Aotearoa', 175.0, -39.0],
 ];
