@@ -15,7 +15,7 @@ const NL = T([
 
 export const RMD_MISSIONS = {
   ENG: T([
-    ['eng_levy', 0, 'Levy the Troops', 'Fill the ranks before the next campaign.', PREP, { claims: ['ireland'], mod: { name: 'Prepared for War', years: 15, fx: { morale: 0.1 } } }],
+    ['eng_levy', 0, 'Levy the Troops', 'Fill the ranks before the next campaign.', PREP, { claims: ['ireland'], unionCB: ['SCO'], mod: { name: 'Prepared for War', years: 15, fx: { morale: 0.1 } } }],
     ['eng_ireland_all', 0, 'Conquer Ireland', 'Bring the whole of Ireland under the crown.', { own: ['ireland'], pct: 1 }, { claims: ['scot_lowlands', 'scotland'], prestige: 15 }, ['eng_levy']],
     ['eng_scotland_sub', 0, 'Subjugate Scotland', 'Make Scotland answer to London, by force or by treaty.', { anyOf: [{ unionOver: ['SCO'] }, { own: ['scotland'], pct: 0.8 }] }, { adm: 100, dip: 100, claims: ['hebrides'] }, ['eng_ireland_all']],
     ['eng_strategic', 1, 'Strategic Control', 'Hold Calais, Normandy and Gascony on the continent.', { own: ['calais', 'normandy', 'gascony'], pct: 0.8 }, { unionCB: ['FRA'], mod: { name: 'Siege Engineers', years: 15, fx: { siege: 0.1 } } }],
