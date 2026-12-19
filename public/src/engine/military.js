@@ -39,7 +39,8 @@ export function recruit(S, n, pid, type, count = 1) {
   n.treasury -= cost; n.manpower -= 1000 * count;
   const st = unitStats(n);
   const regs = Array.from({ length: count }, () => ({ type, str: 1000, morale: st.morale * 0.5 }));
-  let a = Object.values(S.armies).find(x => x.owner === n.tag && x.loc === pid && !x.battle && !x.path.length);
+  const cap = n.tag === S.player ? 1e9 : supplyLimit(S, p, n.tag);
+  let a = Object.values(S.armies).find(x => x.owner === n.tag && x.loc === pid && !x.battle && !x.path.length && x.regs.length + count <= cap);
   if (a) a.regs.push(...regs); else a = newArmy(S, n.tag, pid, regs); S._agg = null;
   return a;
 }
@@ -326,9 +327,10 @@ export function assault(S, p, list) {
 // regiments a province can feed: grows with development; terrain and friendly land matter
 export function supplyLimit(S, p, tag) {
   const t = p.t, tf = t === 'mountains' ? 0.7 : t === 'desert' || t === 'tundra' ? 0.6 : t === 'farmlands' ? 1.3 : t === 'grasslands' ? 1.1 : ['hills', 'forest', 'marsh', 'jungle'].includes(t) ? 0.85 : 1;
+  if (!p || !p.d) return 99; /* at sea: no land supply limit */
   const friendly = p.own === tag || p.ctrl === tag || (p.own && S.nations[tag]?.allies?.includes(p.own));
   const n = S.nations[tag];
-  return Math.max(4, Math.round((5 + devOf(p) * 0.75) * tf * (friendly ? 1.4 : 1) * (1 + (n ? mod(n, 'supplyLimit') + n.tech.mil * 0.01 : 0))));
+  return Math.max(4, Math.round((4 + devOf(p) * 0.35) * tf * (friendly ? 1.25 : 1) * (1 + (n ? mod(n, 'supplyLimit') + n.tech.mil * 0.01 : 0))));
 }
 function stackLoad(S) { const m = new Map(); for (const a of Object.values(S.armies)) { const k = a.loc + ':' + a.owner; m.set(k, (m.get(k) || 0) + a.regs.length); } return m; }
 
@@ -345,15 +347,15 @@ export function militaryMonth(S) {
     const friendly = p.own === a.owner || p.ctrl === a.owner;
     const supply = atSea ? 999 : supplyLimit(S, p, a.owner), load = (S._load ||= stackLoad(S)).get(a.loc + ':' + a.owner) || a.regs.length;
     const over = Math.max(0, load - supply) / Math.max(1, supply);
-    let attr = (atSea ? 0.01 : (friendly ? 0 : 0.01) + (over > 0 ? Math.min(0.04, 0.005 + over * 0.02) : 0)) * Math.max(0, 1 + mod(n, 'attrition'));
+    let attr = (atSea ? 0.01 : (friendly ? 0 : 0.01) + (over > 0 ? Math.min(0.05, 0.005 + over * 0.025) : 0)) * Math.max(0, 1 + mod(n, 'attrition')) + (!atSea && p.own && S.nations[p.own] && atWarWith(S, n.tag, p.own) ? mod(S.nations[p.own], 'enemyAttrition') * 0.01 : 0);
     if (!atSea && p.siege && p.siege.by === a.owner) attr = Math.max(attr, 0.01); // siege attrition
     a.attrition = attr;
     for (const r of a.regs) {
       r.str *= 1 - attr;
       if (!a.battle) {
-        r.morale = Math.min(st.morale, r.morale + st.morale * (friendly ? 0.25 : 0.12));
+        r.morale = Math.min(st.morale, r.morale + st.morale * (friendly ? 0.25 : 0.12) * (1 + mod(n, 'moraleRecovery')));
         const need = Math.min(1000 - r.str, (100 + (friendly ? 100 : 0)) * (1 + mod(n, 'reinforce')));
-        if (need > 0 && r.merc) { const c = need / 1000 * 8; if (n.treasury > c) { n.treasury -= c; r.str += need; } }
+        if (need > 0 && r.merc) { const c = need / 1000 * 8 * Math.max(0.2, 1 + mod(n, 'mercUpkeep')); if (n.treasury > c) { n.treasury -= c; r.str += need; } }
         else if (need > 0 && n.manpower > need) { n.manpower -= need; r.str += need; }
       }
     }
@@ -364,7 +366,9 @@ export function militaryMonth(S) {
   const spot = new Map();
   for (const a of Object.values(S.armies)) {
     if (a.battle || a.path.length || a.retreat || a.owner === S.player) continue;
-    const k = a.owner + ':' + a.loc; if (spot.has(k)) { spot.get(k).regs.push(...a.regs); delete S.armies[a.id]; } else spot.set(k, a);
+    // only while the merged stack still fits the province's supply limit (no AI doom stacks)
+    const k = a.owner + ':' + a.loc; const b = spot.get(k);
+    if (b && b.regs.length + a.regs.length <= supplyLimit(S, S.provinces[a.loc], a.owner)) { b.regs.push(...a.regs); delete S.armies[a.id]; } else if (!b) spot.set(k, a);
   }
   // rebels
   for (const p of S.provinces) {

@@ -6,9 +6,9 @@
 import { CONFIG } from '../data/config.js';
 import { km } from './util.js';
 import { devOf, isLand, provsOf, mod, alive, atWar, atWarWith, enemiesOf, warsOf, opinion, armyStrength, potentialStrength, neighbours, distTags, subjectsOf, log, areaShare } from './core.js';
-import { recruit, moveArmy, menOf, canEnter, canRecruit, unitStats, newArmy } from './military.js';
+import { recruit, moveArmy, menOf, canEnter, canRecruit, unitStats, newArmy, supplyLimit, fortLevel } from './military.js';
 import { aiMerchants } from './economy.js';
-import { techCost, devCost, forceLimit, regimentsOf, upkeep, startColony, coloniesActive, colonistsOf, BUILDINGS, buildingCost, canBuild, advisorPrice } from './economy.js';
+import { techCost, devCost, forceLimit, regimentsOf, upkeep, startColony, coloniesActive, colonistsOf, BUILDINGS, buildingCost, canBuild, advisorPrice, startBuilding } from './economy.js';
 import { casusBelli, declareWar, hasTruce, warScore, buildDemand, acceptsPeace, makePeace, makeAlliance, breakAlliance, aiAcceptsAlliance } from './diplomacy.js';
 import { missionTargets, missionTagTargets } from './missions.js';
 import { aiStatecraft, mercCost } from './statecraft.js';
@@ -62,7 +62,7 @@ function economy(S, n) {
       const opts = [['temple', p.d[0]], ['workshop', p.d[1] * 0.8], ['marketplace', devOf(p) * 0.3], ['barracks', p.d[2] * 0.6], ['cathedral', p.d[0] * 0.5], ['manufactory', p.d[1] * 0.45], ['trade_depot', devOf(p) * 0.15], ['training_fields', p.d[2] * 0.3]];
       for (const [b, v] of opts) if (canBuild(n, p, b) && n.treasury > buildingCost(b, n) + 60 && v > bv) { bv = v; best = [p, b]; }
     }
-    if (best && bv >= 2.5) { best[0].bld[best[1]] = true; (best[0].bldDay ||= {})[best[1]] = S.day; n.treasury -= buildingCost(best[1], n); }
+    if (best && bv >= 2.5) startBuilding(S, n, best[0], best[1]);
   }
 }
 
@@ -151,8 +151,10 @@ function sideStrength(S, tag, vs, defensive) {
 
 function war(S, n) {
   if (n.subjectOf || atWar(S, n.tag)) return;
-  if (n.stab < 0 || n.warExhaustion > 6 || n.manpower < n.maxManpower * 0.25 || n.treasury < -50) return;
-  if (S.day - (n.ai.lastWar || -9999) < 365 * 2 && S.rng() < 0.7) return;
+  // realms recover between wars: stability, low war exhaustion, manpower, no debt spiral, and a few years of peace
+  if (n.stab < 0 || n.warExhaustion > 3 || n.manpower < n.maxManpower * 0.5 || n.treasury < 0 || n.loans.length > 2) return;
+  if (S.day - (n.ai.lastPeace || -9999) < 365 * 4) return;
+  if (S.day - (n.ai.lastWar || -9999) < 365 * 5 && S.rng() < 0.85) return;
   const mt = missionTargets(S, n), mom = n.ai.momentum || {};
   const areaW = new Map(mt); for (const [a, w] of Object.entries(mom)) areaW.set(a, (areaW.get(a) || 0) + w * CONFIG.ai.historicalWeight);
   const wantProv = new Map();
@@ -183,7 +185,7 @@ function war(S, n) {
     const sengoku = cb === 'sengoku';
     const need = CONFIG.ai.warRatio * (sengoku ? 0.6 : 1) * (mod(n, 'siege') > 0 ? 0.75 : 1) * (t === S.player ? 1.15 : 1);
     if (ratio < need) continue;
-    const v = value * (sengoku ? 4 : 1) * Math.min(3, ratio) / (1 + distTags(S, n.tag, t) / 1500) * (HIST_FRIENDS[n.tag + '|' + t] ?? 1);
+    const v = value * (sengoku ? 4 : 1) * Math.min(3, ratio) / (1 + distTags(S, n.tag, t) / 1500) * (HIST_FRIENDS[n.tag + '|' + t] ?? 1) * (S.histFriends?.[n.tag + '|' + t] ? 0.2 : 1) * (S.histRivals?.[n.tag + '|' + t] ? 1.5 : 1);
     if (v > bv) { bv = v; best = { t, cb }; }
   }
   if (best && bv > 8 && !hreForbidsWar(S, n.tag, best.t) && !shogunForbidsWar(S, n.tag, best.t)) declareWar(S, n.tag, best.t, best.cb);
@@ -196,7 +198,9 @@ function peace(S, n) {
     const enemyLeader = side === 'att' ? w.def[0] : w.att[0];
     const years = (S.day - w.start) / 365;
     // wars run until one side is clearly beaten: no quick deals in the first year unless crushing
-    if ((ws >= 25 && years >= 1) || ws >= 60 || (ws >= 15 && years > 4)) {
+    // big realms fight longer wars: no land deal in the first two years unless crushing
+    const big = (S.nations[w.att[0]]?.dev || 0) > 150 && (S.nations[w.def[0]]?.dev || 0) > 150;
+    if ((ws >= 25 && years >= (big ? 2 : 1)) || ws >= 60 || (ws >= 15 && years > (big ? 5 : 4))) {
       let demand = buildDemand(S, w, side, Math.min(100, ws));
       // a war for a throne ends in a personal union when it goes well
       if (w.cb === 'union_claim' && ws >= 60) { const T = S.nations[enemyLeader]; if (T?.gov === 'monarchy' && !T.subjectOf) demand = { provinces: [], items: [{ type: 'union', tag: enemyLeader, cost: 60 }], cost: 60 }; }
@@ -217,7 +221,7 @@ function peace(S, n) {
 export function aiArmies(S) {
   S._rebelOwners = new Set(Object.values(S.armies).filter(b => b.owner.startsWith('REB')).map(b => b.owner.slice(4)));
   const byLoc = new Map(); for (const b of Object.values(S.armies)) { if (!byLoc.has(b.loc)) byLoc.set(b.loc, []); byLoc.get(b.loc).push(b); }
-  S._byLoc = byLoc;
+  S._byLoc = byLoc; S._claims = new Map();
   for (const a of Object.values(S.armies)) {
     if (a.owner === S.player || a.battle || S.day < a.next) continue;
     a.next = S.day + 5 + (a.id % 5);
@@ -236,11 +240,28 @@ function rebelArmy(S, a) {
   if (target) moveArmy(S, a, target);
 }
 
+const claim = (S, a, c) => { S._claims ||= new Map(); const k = a.owner + ':' + c; S._claims.set(k, (S._claims.get(k) || 0) + a.regs.length); };
+// strength of our other armies in or next to province c (they join a battle there)
+function support(S, a, c, st, n) { let s = 0; const near = [c, ...S.provinces[c].adj];
+  for (const j of near) for (const b of S._byLoc.get(j) || []) if (b !== a && b.owner === a.owner && !b.battle) s += menOf(b) * (1 + 0.06 * n.tech.mil) * st.morale * (j === c ? 1 : 0.8); return s; }
+// peacetime: the capital if it has room in its supply limit, else the nearest own province (forts preferred) with room
+function homeSpot(S, a, n) { const P = S.provinces, used = id => (S._claims?.get(a.owner + ':' + id) || 0);
+  const fits = id => used(id) + a.regs.length <= supplyLimit(S, P[id], a.owner);
+  if (fits(n.capital) || a.loc === n.capital && used(a.loc) === 0) return n.capital;
+  const dist = new Map([[n.capital, 0]]), q = [n.capital]; let best = null, bv = -1;
+  while (q.length) { const c = q.shift(), d = dist.get(c); if (d > 6) break;
+    if (P[c].own === a.owner && fits(c)) { const v = (fortLevel(S, P[c]) + 1) * supplyLimit(S, P[c], a.owner) / (d + 1); if (v > bv) { bv = v; best = c; } }
+    for (const j of P[c].adj) if (!dist.has(j) && P[j]?.k === 'l' && P[j].own === a.owner) { dist.set(j, d + 1); q.push(j); } }
+  return best ?? a.loc; }
 function commandArmy(S, a) {
   const n = S.nations[a.owner]; if (!n) return;
+  // keep stacks within supply: split anything well over this province's limit
+  if (!a.battle && !a.owner.startsWith('REB') && S.provinces[a.loc]?.k === 'l' && !a.path.length) { const cap = Math.max(8, supplyLimit(S, S.provinces[a.loc], a.owner));
+    if (a.regs.length > cap * 1.25) { const extra = a.regs.splice(cap); const b = newArmy(S, a.owner, a.loc, extra); b.next = S.day; b.general = null;
+      const spread = S.provinces[a.loc].adj.find(j => S.provinces[j]?.own === a.owner && !(S._byLoc.get(j) || []).some(x => x.owner === a.owner)); if (spread != null && !enemiesOf(S, a.owner).size) moveArmy(S, b, spread); } }
   const foes = enemiesOf(S, a.owner);
   const rebels = S._rebelOwners?.has(a.owner);
-  if (!foes.size && !rebels) { if (a.loc !== n.capital && !a.path.length) moveArmy(S, a, n.capital); return; }
+  if (!foes.size && !rebels) { if (!a.path.length) { const h = homeSpot(S, a, n); if (h !== a.loc) moveArmy(S, a, h); else claim(S, a, h); } return; }
   const st = unitStats(n), my = menOf(a) * (1 + 0.06 * n.tech.mil) * st.morale;
   // wars we lead (or are the main target of) matter most; allies' wars only near home
   const main = new Set(), mainTargets = new Set();
@@ -261,14 +282,18 @@ function commandArmy(S, a) {
     const ea = S._byLoc.get(c)?.filter(hostile);
     if (ea && ea.length && ea.some(b => relevant(b.owner.startsWith('REB') ? a.owner : b.owner, p))) {
       const theirs = ea.reduce((s, b) => { const o = S.nations[b.owner]; return s + menOf(b) * (1 + 0.06 * (o?.tech.mil ?? 3)) * (o ? unitStats(o).morale : 2.5); }, 0);
-      if (theirs > my * 1.3 && d <= 2) danger = true;
-      if (my > theirs * 1.15) { const v = (theirs / 1000 + 5) / (d + 1) * 2; if (v > bv) { bv = v; best = c; } }
+      // count our own stacks already there or next door: they will join the battle
+      const help = support(S, a, c, st, n);
+      if (theirs > (my + help) * 1.3 && d <= 2) danger = true;
+      if (my + help > theirs * 1.15) { const v = (theirs / 1000 + 5) / (d + 1) * 2 * (help ? 1.3 : 1); if (v > bv) { bv = v; best = c; } }
       continue;
     }
     const hostileCtrl = p.ctrl && (foes.has(p.ctrl) || p.ctrl === 'REB:' + a.owner);
     if (p.own && foes.has(p.own) && hostileCtrl && relevant(p.own, p)) {
-      const fort = p.fort + (p.bld.fort ? 1 : 0);
+      const fort = fortLevel(S, p);
       if (menOf(a) < 1000 * (fort + 1)) continue;
+      // spread sieges: skip a province other stacks of ours already fill to its supply limit
+      const claimed = (S._claims?.get(a.owner + ':' + c) || 0); if (claimed && claimed + a.regs.length > supplyLimit(S, p, a.owner)) continue;
       const capital = S.nations[p.own]?.capital === c;
       const v = (mainTargets.has(p.own) ? 4 : 1) * (devOf(p) + (capital ? 40 : 0) + (p.claims.includes(a.owner) ? 10 : 0) + (n.ai.momentum && Object.keys(n.ai.momentum).some(ar => (S.areas[ar] || []).includes(c)) ? 15 : 0)) / (d + 1) / (1 + fort * 0.5);
       if (v > bv) { bv = v; best = c; }
@@ -276,12 +301,15 @@ function commandArmy(S, a) {
       const v = (devOf(p) + 8) / (d + 1); if (v > bv) { bv = v; best = c; }
     }
   }
-  if (danger) { if (a.loc !== n.capital) moveArmy(S, a, n.capital); return; }
+  if (danger) { // fall back on the nearest friendly stack to combine; failing that, the capital
+    let join = null, jd = 99; for (const c of found) { const d = dist.get(c); if (d > 6 || d >= jd || c === a.loc) continue; if ((S._byLoc.get(c) || []).some(b => b !== a && b.owner === a.owner && !b.battle)) { join = c; jd = d; } }
+    const to = join ?? n.capital; if (a.loc !== to) moveArmy(S, a, to); return; }
   if (best == null && !a.path.length) { // nothing reachable by land: ship out to the nearest enemy province
     let far = null, fd = 1e9; const here = S.provinces[a.loc].ll;
     for (const t of (main.size ? main : foes)) for (const id of provsOf(S, t)) { const p = S.provinces[id]; if (!foes.has(p.ctrl)) continue; const d = Math.hypot(p.ll[0] - here[0], p.ll[1] - here[1]) / (1 + devOf(p) / 30); if (d < fd) { fd = d; far = id; } }
     if (far != null && !moveArmy(S, a, far)) a.noPath = S.day + 90;
     return;
   }
+  if (best != null) { S._claims ||= new Map(); const k = a.owner + ':' + best; S._claims.set(k, (S._claims.get(k) || 0) + a.regs.length); }
   if (best != null && best !== a.loc && a.path[a.path.length - 1] !== best) moveArmy(S, a, best);
 }

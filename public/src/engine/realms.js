@@ -13,7 +13,7 @@ export const HRE_REFORMS = [
   { id: 'circles', name: 'Imperial Circles', text: 'Members: manpower +10%. Emperor: force limit +10.', member: { manpower: 0.1 }, emperor: { forceLimit: 10 } },
   { id: 'hereditary', name: 'Hereditary Emperorship', text: 'The imperial title no longer goes to election; it stays with the current dynasty.', emperor: { prestigeYearly: 1 } },
   { id: 'revoke', name: 'Revoke the Privilegia', text: 'Every prince becomes a vassal of the Emperor, taking no diplomatic slots.', emperor: { morale: 0.1 } },
-  { id: 'renovatio', name: 'Renovatio Imperii', text: 'The Emperor annexes every vassal prince: the Empire becomes one realm.', emperor: { govCap: 0.1, morale: 0.1 } },
+  { id: 'renovatio', name: 'Renovatio Imperii', text: 'The vassal princes can all be annexed (each one over time, like any subject): the Empire becomes one realm.', emperor: { govCap: 0.1, morale: 0.1 } },
 ];
 export const hreMembers = S => alive(S).filter(n => n.hre);
 export const emperorOf = S => alive(S).find(n => n.emperor);
@@ -29,29 +29,41 @@ export function hreMonth(S) {
   const free = mem.filter(m => m.gov === 'republic' && provsOf(S, m.tag).length <= 1).length;
   const heretics = mem.filter(m => m.rel !== emp.rel).length;
   let foreign = 0; for (const p of S.provinces) if (p && p.hreLand && p.own && !S.nations[p.own]?.hre) foreign++;
-  let d = (0.12 + Math.min(0.15, mem.length * 0.002) + Math.min(0.06, free * 0.005)) * (1 + mod(emp, 'iaGrowth')) - Math.min(0.1, heretics * 0.005) - Math.min(0.1, foreign * 0.005);
+  // slow by design: roughly +1.2 to +1.6 a year in a calm Empire, so a reform takes decades
+  let d = (0.09 + Math.min(0.04, mem.length * 0.0005) + free * 0.005) * (1 + mod(emp, 'iaGrowth')) - Math.min(0.08, heretics * 0.006) - Math.min(0.08, foreign * 0.004);
   let iw = 0; for (const w of S.wars) if (w.att.some(t => S.nations[t]?.hre) && w.def.some(t => S.nations[t]?.hre)) iw++;
-  d -= Math.min(0.25, iw * 0.06);
+  d -= Math.min(0.2, iw * 0.05);
   if (emp.rel !== 'catholic') d -= 0.1;
   S.hre.ia = Math.max(0, Math.min(100, S.hre.ia + d));
   // effects of passed reforms (refreshed each month as membership changes)
-  // the Emperor: per member state +1% tax (max +30%), +300 manpower and +1/3 force limit; empire rank (+400 governing capacity), +1 diplomatic reputation
-  const m = mem.length, fxM = {}, fxE = { tax: Math.min(0.3, 0.01 * m), manpowerFlat: 300 * m, forceLimit: Math.round(m / 3), govCapFlat: 400, diploRep: 1, prestigeYearly: 1, iaGrowth: 0 };
+  // the Emperor (reference): per member state +2% tax, +500 manpower and +0.5 land force limit; per free city a
+  // further +1% tax and +250 manpower; +10% spy network construction; Empire rank (+400 governing capacity, see rank.js)
+  const m = mem.length, fxM = {}, fxE = { tax: 0.02 * m + 0.01 * free, manpowerFlat: 500 * m + 250 * free, forceLimit: Math.round(m / 2), spyNetwork: 0.1, diploRep: 1, prestigeYearly: 1, iaGrowth: 0 };
   for (const id of S.hre.reforms) { const r = HRE_REFORMS.find(x => x.id === id); for (const [k, v] of Object.entries(r.member || {})) fxM[k] = (fxM[k] || 0) + v; for (const [k, v] of Object.entries(r.emperor || {})) fxE[k] = (fxE[k] || 0) + v; }
   for (const n of mem) if (Object.keys(fxM).length) addMod(S, n, 'Imperial Reforms', 2, fxM);
   addMod(S, emp, 'Holy Roman Emperor', 2, fxE);
   // the AI Emperor pushes reforms when it can
-  if (emp.tag !== S.player && S.hre.ia >= 50 && S.rng() < 0.2) passReform(S, emp);
+  if (emp.tag !== S.player && S.hre.ia >= reformCost(S) && S.rng() < 0.1) passReform(S, emp);
 }
 export function passReform(S, n) {
   const h = S.hre; if (!n?.emperor) return 'Only the Emperor can propose reforms';
-  if (h.ia < 50) return 'Needs 50 imperial authority';
   const next = HRE_REFORMS[h.reforms.length]; if (!next) return 'All reforms passed';
-  h.ia -= 50; h.reforms.push(next.id);
+  const cost = reformCost(S); if (h.ia < cost) return `Needs ${cost} imperial authority`;
+  if (h.lastReform != null && S.day - h.lastReform < 365 * 10) return 'The Diet will not take up another reform within 10 years of the last';
+  const v = electorVotes(S); if (v.yes * 2 <= v.total) return `Only ${v.yes} of ${v.total} electors would vote for it (each needs opinion of the Emperor of 50+, or to be his ally, subject or kin)`;
+  h.ia -= cost; h.reforms.push(next.id); h.lastReform = S.day;
   news(S, 'Imperial Reform', `The Imperial Diet has passed the ${next.name}. ${next.text}`, n.tag);
   if (next.id === 'revoke') { for (const m of hreMembers(S)) if (m.tag !== n.tag && !m.subjectOf) { m.subjectOf = n.tag; m.subjectType = 'vassal'; m.subjectSince = 0; m.imperialVassal = true; } h.dissolved = false; invalidate(S); }
-  if (next.id === 'renovatio') { for (const m of hreMembers(S)) if (m.tag !== n.tag && m.subjectOf === n.tag) integrate(S, n.tag, m.tag); h.unified = true; invalidate(S); }
+  if (next.id === 'renovatio') { for (const m of hreMembers(S)) if (m.tag !== n.tag && m.subjectOf === n.tag) { m.subjectType = 'vassal'; m.subjectSince = Math.max(m.subjectSince || 0, 10); } h.unified = true; h.renovatio = S.day; invalidate(S); }
   return null;
+}
+// later reforms cost more authority: 50, 55, 60 ... 85
+export const reformCost = S => 50 + 5 * (S.hre?.reforms.length || 0);
+// electors vote for a reform if they like the Emperor, are allied, married or his subjects; the Emperor's own vote counts
+export function electorVotes(S) {
+  const emp = emperorOf(S), el = alive(S).filter(n => n.elector && n.hre); let yes = 0; const who = [];
+  for (const e of el) { const y = e.tag === emp?.tag || e.subjectOf === emp?.tag || emp?.allies.includes(e.tag) || emp?.marriages?.includes(e.tag) || opinion(S, e.tag, emp?.tag) >= 50; if (y) yes++; who.push([e.tag, y]); }
+  return { yes, total: el.length, who };
 }
 export const hreNextReform = S => HRE_REFORMS[S.hre?.reforms.length || 0];
 // Emperor: after a death, elect (unless hereditary)
@@ -158,7 +170,7 @@ function rebelsWin(S, n, h) {
   for (const p of h.provs) { if (p.revolt?.type === 'separatist') continue; setCtrl(S, p.id, n.tag); p.rebelMonths = 0; p.revolt = null; }
   for (const a of Object.values(S.armies)) if (a.owner === 'REB:' + n.tag) delete S.armies[a.id];
   const old = n.ruler.name;
-  n.ruler = newRuler(S, n); n.stab = 1; n.prestige = Math.max(-100, n.prestige - 20);
+  n.ruler = newRuler(S, n); n.ruler.dynasty = `${n.name}-${n.ruler.name}`; n.heir = null; n.stab = 1; n.prestige = Math.max(-100, n.prestige - 20);
   n.estates && Object.values(n.estates).forEach(e => { e.loyalty = Math.min(100, e.loyalty + 10); });
   log(S, `Rebels have triumphed in ${n.name}: ${old} is deposed and the pretender ${n.ruler.name} takes the throne.`, n.tag, true);
   if (n.tag === S.player) S.popups.push({ type: 'info', title: 'The Pretender Triumphs', text: `The rebels have won. ${old} has been deposed and ${n.ruler.name} (${n.ruler.adm}/${n.ruler.dip}/${n.ruler.mil}) now rules. Stability is reset to 1.` });

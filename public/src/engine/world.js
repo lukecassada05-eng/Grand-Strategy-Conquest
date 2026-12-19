@@ -1,3 +1,4 @@
+import { succession } from './dynasty.js';
 // Great powers, rulers, historical anchors ("momentum"), spawns, religion spread.
 import { integrate } from './diplomacy.js';
 import { CONFIG } from '../data/config.js';
@@ -12,6 +13,8 @@ import { hreSuccession, news } from './realms.js';
 export function rankGreatPowers(S) {
   const list = alive(S).filter(n => !n.subjectOf);
   for (const n of alive(S)) { n.score = n.dev * (1 + (n.tech.adm + n.tech.dip + n.tech.mil) / 90); n.rank = 0; }
+  // great power score: a realm's own score plus half the score of its subjects
+  { const own = new Map(alive(S).map(n => [n.tag, n.score])); for (const n of alive(S)) if (n.subjectOf && S.nations[n.subjectOf]?.alive) S.nations[n.subjectOf].score += own.get(n.tag) * 0.5; }
   list.sort((a, b) => b.score - a.score);
   list.forEach((n, i) => { n.rank = i + 1; });
   const prev = S.gp.join(',');
@@ -39,8 +42,8 @@ export function rulersMonth(S) {
     const r = n.ruler; if (S.date.m === 1) r.age++;
     const p = 0.0006 + Math.max(0, r.age - 40) * 0.00025;
     if (S.rng() < p) {
-      n.ruler = newRuler(S, n); n.ruler.age = 15 + S.rng.int(20);
-      if (n.tag === S.player) S.popups.push({ type: 'info', title: 'The Ruler is Dead', text: `${r.name} has died. Long live ${n.ruler.name}! (${n.ruler.adm}/${n.ruler.dip}/${n.ruler.mil})` });
+      const how = succession(S, n, r);
+      if (n.tag === S.player) S.popups.push({ type: 'info', title: 'The Ruler is Dead', text: `${r.name} has died. ${how}. Long live ${n.ruler.name} of ${n.ruler.dynasty || n.name}! (${n.ruler.adm}/${n.ruler.dip}/${n.ruler.mil}, age ${n.ruler.age})` });
       if (n.emperor && hreSuccession(S)) emperorElection(S);
       // unions may break when the senior ruler dies
       for (const j of alive(S)) if (j.subjectOf === n.tag && j.subjectType === 'union' && S.rng() < 0.15 && j.tag !== S.player) { j.subjectOf = null; j.subjectType = null; log(S, `The union between ${n.name} and ${j.name} has broken.`, j.tag, true); }

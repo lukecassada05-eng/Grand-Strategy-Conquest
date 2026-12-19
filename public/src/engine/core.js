@@ -84,7 +84,10 @@ export function opinion(S, a, b) {
   let o = 0;
   if (A.rel === B.rel) o += 15; else o -= 10;
   if (A.allies.includes(b)) o += 60;
+  o += A.grace?.[b] || 0;
   if (A.rivals.includes(b)) o -= 100;
+  if (S.histRivals?.[a + '|' + b]) o -= 25;
+  if (S.histFriends?.[a + '|' + b]) o += 40;
   if (A.subjectOf === b || B.subjectOf === a) o += 30;
   o -= 2 * (A.ae[b] || 0);
   if (atWarWith(S, a, b)) o -= 100;

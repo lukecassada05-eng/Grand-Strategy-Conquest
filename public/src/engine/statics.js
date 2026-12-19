@@ -106,7 +106,7 @@ export function staticsYear(S) {
     const pp = n.powerProjection || 0, pr = n.prestige / 100;
     addMod(S, n, 'Prestige and Power', 14, { morale: 0.1 * pr, trade: 0.15 * pr, improveRelations: 0.5 * pr, ae: -0.1 * Math.max(0, pr), advisorCost: -0.1 * Math.max(0, pr), fortDefense: pp * 0.001, admPts: pp >= 50 ? 1 : 0, dipPts: pp >= 50 ? 1 : 0, milPts: pp >= 50 ? 1 : 0 });
     // army professionalism: generals and a standing army raise it, peace slowly lowers it
-    const fl = Math.max(1, 6 + n.dev / 10 + mod(n, 'forceLimit'));
+    const fl = Math.max(1, (6 + n.dev / 10) * (1 + mod(n, 'forceLimitPct')) + mod(n, 'forceLimit'));
     n.professionalism = Math.max(0, Math.min(100, (n.professionalism || 0) + (n.generals?.length || 0) * 1 + (atWar(S, n.tag) ? 2 : -1) + (n.armyTradition || 0) / 50));
     const ap = n.professionalism / 100; if (ap > 0) addMod(S, n, 'Army Professionalism', 14, { infantry: 0.1 * ap, cavalry: 0.1 * ap, siege: 0.2 * ap }); void fl;
     // innovativeness: +4 for each technology ahead of its time

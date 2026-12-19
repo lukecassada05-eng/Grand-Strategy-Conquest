@@ -19,7 +19,16 @@ export const BUILDINGS = {
   trade_depot: { name: 'Trade Depot', fx: 'trade power +50%', req: 'marketplace', tech: 10 }, training_fields: { name: 'Training Fields', fx: 'manpower +50%', req: 'barracks', tech: 10 },
 };
 export const buildingCost = (b, n) => Math.round((BUILDINGS[b]?.req ? 300 : CONFIG.economy.buildingCost) * (1 + (n ? mod(n, 'buildCost') : 0)));
-export const canBuild = (n, p, b) => !p.bld[b] && (!BUILDINGS[b].coal || (p.coal && n.inst.includes('industrialization'))) && n.tech.adm >= (BUILDINGS[b].req ? 0 : (BUILDINGS[b].tech || 0)) && (!BUILDINGS[b].req || (p.bld[BUILDINGS[b].req] && n.tech.adm >= BUILDINGS[b].tech));
+export const canBuild = (n, p, b) => !p.bld[b] && !p.building && (!BUILDINGS[b].coal || (p.coal && n.inst.includes('industrialization'))) && n.tech.adm >= (BUILDINGS[b].req ? 0 : (BUILDINGS[b].tech || 0)) && (!BUILDINGS[b].req || (p.bld[BUILDINGS[b].req] && n.tech.adm >= BUILDINGS[b].tech));
+// construction takes time: 12 months for most buildings, 60 for manufactories and furnaces (EU4 timings),
+// scaled by the buildTime modifier. One building at a time per province; it is lost if the province changes hands.
+export const buildMonths = (b, n) => Math.max(1, Math.round((['manufactory', 'furnace'].includes(b) ? 60 : 12) * Math.max(0.25, 1 + (n ? mod(n, 'buildTime') : 0))));
+export function startBuilding(S, n, p, b) { const c = buildingCost(b, n); n.treasury -= c; p.building = { b, owner: n.tag, start: S.day, until: S.day + Math.round(buildMonths(b, n) * 30.4), cost: c }; }
+export function buildingsMonth(S) {
+  for (const p of S.provinces) { const B = p?.building; if (!B) continue;
+    if (p.own !== B.owner) { p.building = null; continue; }
+    if (S.day >= B.until) { p.bld[B.b] = true; (p.bldDay ||= {})[B.b] = S.day; p.building = null; if (B.owner === S.player) log(S, `${BUILDINGS[B.b].name} completed in ${p.name}.`, B.owner); S.dirty?.add?.(p.id); } }
+}
 export const INSTITUTIONS = [
   { id: 'feudalism', name: 'Feudalism', year: 1444, origin: [2.35, 48.85] },
   { id: 'renaissance', name: 'Renaissance', year: 1450, origin: [11.25, 43.77], where: p => p.ll[0] > 7 && p.ll[0] < 18.5 && p.ll[1] > 37.5 && p.ll[1] < 46.5 },
@@ -52,7 +61,7 @@ export function provinceProd(S, p, n) {
 }
 export function tradePower(S, p, n) { return (devOf(p) * 0.2 + (p.coast ? 1 : 0)) * (p.tc ? 2 : 1) * (1 + (p.bld.marketplace ? 0.5 : 0) + (p.bld.trade_depot ? 0.5 : 0)) * (1 + mod(n, 'trade')) * (occupied(p) ? 0.5 : 1); }
 
-export function forceLimit(S, n) { return Math.round(6 + n.dev / 10 + mod(n, 'forceLimit')); }
+export function forceLimit(S, n) { return Math.round((6 + n.dev / 10) * (1 + mod(n, 'forceLimitPct')) + mod(n, 'forceLimit')); }
 export function regimentsOf(S, tag) { const e = armyAgg(S).get(tag); return e ? { inf: e.inf, cav: e.cav, art: e.art, merc: e.merc } : { inf: 0, cav: 0, art: 0, merc: 0 }; }
 export function upkeep(S, n) { const c = regimentsOf(S, n.tag), u = CONFIG.military.upkeep, fl = forceLimit(S, n), regs = c.inf + c.cav + c.art; const over = regs > fl ? 1 + 3 * (regs - fl) / Math.max(fl, 1) : 1; return (c.inf * u.inf + c.cav * u.cav + c.art * u.art + c.merc * 0.25) * over * (1 + n.inflation) * (1 + mod(n, 'upkeep')); }
 
@@ -64,8 +73,11 @@ export function techCost(S, n, cat) {
   let best = 0; for (const t of neighbours(S, n.tag)) { const x = S.nations[t]; if (x?.alive) best = Math.max(best, x.tech[cat]); }
   const behind = Math.min(0.75, Math.max(0, best - n.tech[cat]) * 0.05);
   const inst = S.institutions.filter(i => !n.inst.includes(i)).reduce((s, i) => s + Math.min(0.5, Math.max(0, S.date.y - (S.instYear?.[i] ?? INSTITUTIONS.find(x => x.id === i)?.year ?? S.date.y)) * 0.01), 0);
-  return Math.round(600 * (TECH_GROUPS[n.techGroup] || 1) * (1 + inst) * (1 + ahead) * Math.max(0.25, 1 - behind + mod(n, 'techCost')));
+  return Math.round(600 * (TECH_GROUPS[n.techGroup] || 1) * (1 + inst) * (1 + ahead) * Math.max(0.25, 1 - behind + mod(n, 'techCost') + mod(n, cat + 'TechCost')));
 }
+// tolerance (EU4): heretics are faiths of the same group, heathens the rest; each point offsets half a point of religious unrest
+const REL_GROUP = { catholic: 'christian', protestant: 'christian', reformed: 'christian', orthodox: 'christian', coptic: 'christian', sunni: 'muslim', shiite: 'muslim', ibadi: 'muslim' };
+export const relTolerance = (n, r) => (REL_GROUP[r] && REL_GROUP[r] === REL_GROUP[n.rel] ? mod(n, 'toleranceHeretic') : mod(n, 'toleranceHeathen')) + mod(n, 'religiousUnity') * 2;
 export const devCost = (p, n) => { const d = devOf(p), over = Math.max(0, d - 10); return Math.max(3, Math.round(E.devCost * (1 + 0.03 * over * (1 + Math.floor(over / 10) * 0.5)) * Math.max(0.1, 1 + (n ? mod(n, 'devCost') : 0)))); };
 
 // ---------- trade ----------
@@ -146,7 +158,7 @@ function nationMonth(S, n) {
     // coring
     if (p.coreProgress && p.coreProgress.tag === n.tag && !occupied(p)) { if (++p.coreProgress.months >= Math.max(6, E.coreYears * 12 * (1 + mod(n, 'coreTime')))) { p.cores.push(n.tag); p.coreProgress = null; } }
     // unrest
-    p.unrest = Math.max(0, (p.cores.includes(n.tag) ? 0 : 2) + (p.r !== n.rel ? 2 : 0) + n.warExhaustion * 0.5 - n.stab + mod(n, 'unrest') + (n.overextension || 0) * 0.05 - (terr < 1 ? 1 : 0) - ((p.suppressUntil || 0) > S.day ? 5 : 0) - ((p.recentUprising || 0) > S.day ? 100 : 0));
+    p.unrest = Math.max(0, (p.cores.includes(n.tag) ? 0 : 2) + (p.r !== n.rel ? Math.max(0, 2 - relTolerance(n, p.r) * 0.5) : 0) + n.warExhaustion * 0.5 - n.stab + mod(n, 'unrest') + (n.overextension || 0) * 0.05 - (terr < 1 ? 1 : 0) - ((p.suppressUntil || 0) > S.day ? 5 : 0) - ((p.recentUprising || 0) > S.day ? 100 : 0));
   }
   n.dev = dev; n.nprov = ids.length;
   n.overextension = Math.max(0, ids.filter(id => !S.provinces[id].cores.includes(n.tag)).reduce((a, id) => a + devOf(S.provinces[id]), 0) - 0) / Math.max(dev, 1) * 100;
@@ -182,8 +194,9 @@ function nationMonth(S, n) {
   const cap = 999 + Math.floor(instPen / 10) * 100;
   for (const c of ['adm', 'dip', 'mil']) { const focus = n.focus ? (n.focus === c ? 2 : -1) : 0; n.pts[c] = Math.min(cap, n.pts[c] + Math.max(0, 3 + r[c] + n.adv[c] + focus + (mod(n, c + 'Pts') || 0))); }
   // war exhaustion & stability drift
-  if (!atWar(S, n.tag)) n.warExhaustion = Math.max(0, n.warExhaustion - 0.1);
-  n.prestige = Math.max(-100, Math.min(100, n.prestige * 0.995));
+  if (S.date.m === 1) n.armyTradition = Math.min(100, (n.armyTradition || 0) + mod(n, 'armyTraditionYearly'));
+  n.warExhaustion = Math.max(0, n.warExhaustion - (atWar(S, n.tag) ? 0 : 0.1) - Math.max(0, -mod(n, 'warExhaustionMonthly')));
+  n.prestige = Math.max(-100, Math.min(100, n.prestige * (1 - Math.max(0, 0.005 + mod(n, 'prestigeDecay') / 12))));
   // expire modifiers
   n.mods = n.mods.filter(m => m.until > S.day);
   // colonies
@@ -216,7 +229,8 @@ export const advisorPrice = (S, lvl) => lvl * lvl * 1.2 * (1 + Math.max(0, S.dat
 export function advisorCost(S, n) { const a = n.adv || {}; return ['adm', 'dip', 'mil'].reduce((s, c) => s + advisorPrice(S, a[c] || 0), 0) * (1 + mod(n, 'advisorCost')); }
 
 // ---------- player-facing trade, institutions ----------
-export const maxMerchants = n => 2 + Math.floor(n.tech.dip / 7) + mod(n, 'merchants');
+// 2 merchants, plus ideas, policies, missions, and the trade institutions (+1 each for Colonialism and Global Trade)
+export const maxMerchants = n => 2 + Math.round(mod(n, 'merchants')) + ['colonialism', 'global_trade'].filter(i => n.inst?.includes(i)).length; // and missions
 export function setMerchant(S, n, node, mode) {
   n.merch ||= {};
   if (!mode || mode === 'recall') { delete n.merch[node]; return null; }

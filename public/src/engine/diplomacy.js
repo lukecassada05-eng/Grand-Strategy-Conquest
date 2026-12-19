@@ -1,3 +1,5 @@
+import { rankDiplomats } from './rank.js';
+import { fortLevel } from './military.js';
 // Wars, call-to-arms, warscore, peace deals, aggressive expansion, coalitions,
 // alliances, rivals, subjects, HRE, great power intervention.
 import { CONFIG } from '../data/config.js';
@@ -15,7 +17,7 @@ export function casusBelli(S, att, def) {
   const A = S.nations[att], B = S.nations[def];
   const ids = provsOf(S, def);
   if (ids.some(id => S.provinces[id].cores.includes(att))) return 'reconquest';
-  if (A.unionClaims?.includes(def) && !B.subjectOf) return 'union_claim';
+  if (A.unionClaims?.includes(def) && (!B.subjectOf || B.subjectType === 'union')) return 'union_claim';
   if (A.flowerWars && B.techGroup === 'mesoamerican' && B.tag !== att) return 'flower_war';
   if (ids.some(id => S.provinces[id].claims.includes(att))) return 'claim';
   if (S.coalitions[def]?.includes(att) || S.coalitions[att]?.includes(def)) return 'coalition';
@@ -61,7 +63,9 @@ export function declareWar(S, att, def, cb = null) {
   if ((S.coalitions[att] || []).includes(def)) for (const t of S.coalitions[att]) if (t !== def && !w.att.includes(t) && !hasTruce(S, t, att)) join('def', t);
   // HRE: the emperor defends members from outsiders
   const emp = alive(S).find(n => n.emperor);
-  if (emp && B.hre && !A.hre && emp.tag !== att && !w.def.includes(emp.tag) && S.rng() < 0.7 && emp.tag !== S.player) join('def', emp.tag);
+  if (emp && B.hre && !A.hre && emp.tag !== att && !w.def.includes(emp.tag) && !w.att.includes(emp.tag)) {
+    if (emp.tag === S.player) S.popups.push({ type: 'call', title: 'Defend the Empire', text: `${A.name}, a foreign power, attacks ${B.name}, a prince of the Empire. As Emperor we are called to defend it. Answering wins +50 opinion with every prince and +100 with the electors.`, war: w.id, side: 'def', tag: emp.tag, defendEmpire: true });
+    else if (S.rng() < 0.7) { join('def', emp.tag); defendedEmpire(S, emp); } }
   // great power intervention when a GP attacks a minor
   if (A.rank && A.rank <= 3 && (!B.rank || B.rank > 8)) for (const g of S.gp) { if (g === att || w.def.includes(g) || w.att.includes(g) || g === S.player) continue; const G = S.nations[g]; if (G.rivals.includes(att) && S.rng() < D.gpInterventionChance) { join('def', g); log(S, `${G.name} intervenes as a Great Power against ${A.name}.`, g, true); } }
   // opinion / AE for declaring
@@ -125,8 +129,16 @@ export function buildDemand(S, w, winnerSide, budget) {
     cands.push({ id, to, want, cost: Math.max(1, Math.round(provinceCost(S, p, loserDev) * (occ ? 1 : 1.5) * (1 + mod(S.nations[leader] || { mods: [] }, 'warscoreCost')) * CB_COST(w.cb))) });
   }
   cands.sort((a, b) => b.want / b.cost - a.want / a.cost);
-  const out = []; let cost = 0;
-  for (const c of cands) if (cost + c.cost <= budget) { out.push(c); cost += c.cost; }
+  // keep borders sensible: take land next to the receiver's realm (or next to land already taken in this deal);
+  // across the sea only coasts within ~600 km of the receiver's own land
+  const km = (a, b) => Math.hypot((a[0] - b[0]) * Math.cos((a[1] + b[1]) / 2 * Math.PI / 180), a[1] - b[1]) * 111;
+  const near = new Map(); const nearOwn = (id, to) => { const k = id + ':' + to; if (!near.has(k)) { const ll = S.provinces[id].ll; near.set(k, provsOf(S, to).some(j => km(S.provinces[j].ll, ll) < 600)); } return near.get(k); };
+  const taken = new Map(); const out = []; let cost = 0, grew = true;
+  while (grew) { grew = false;
+    for (const c of cands) { if (taken.has(c.id) || cost + c.cost > budget) continue; const p = S.provinces[c.id];
+      const touches = p.adj.some(j => S.provinces[j]?.own === c.to || taken.get(j) === c.to);
+      if (!touches && !(p.coast && nearOwn(c.id, c.to))) continue;
+      out.push(c); taken.set(c.id, c.to); cost += c.cost; grew = true; break; } }
   return { provinces: out, cost };
 }
 
@@ -135,7 +147,9 @@ export function acceptsPeace(S, w, loserSide, cost) {
   const ws = warScore(S, w) * (loserSide === 'def' ? 1 : -1); // from winner's perspective
   const L = S.nations[loserSide === 'att' ? w.att[0] : w.def[0]];
   const years = (S.day - w.start) / 365;
-  const willing = ws + (L?.warExhaustion || 0) * 1.5 + Math.max(0, years - 2) * 2;
+  let willing = ws + (L?.warExhaustion || 0) * 1.5 + Math.max(0, years - 2) * 2;
+  // a realm whose capital still stands is far less willing to give up land
+  if (L && ws < 80) { const cap = S.provinces[L.capital]; const W2 = new Set(loserSide === 'att' ? w.def : w.att); if (cap && !W2.has(cap.ctrl)) willing -= 30; }
   // a loser whose army still outnumbers the winner's will not give up land until it is truly beaten
   const W = S.nations[loserSide === 'att' ? w.def[0] : w.att[0]];
   if (L && W && ws < 60) { const a = armyAgg(S).get(L.tag), b = armyAgg(S).get(W.tag); const men = e => e ? e.inf + e.cav + e.art : 0;
@@ -178,6 +192,7 @@ export function makePeace(S, w, winnerSide, demand) {
   // restore control everywhere
   for (const t of [...winners, ...losers]) for (const id of provsOf(S, t)) { setCtrl(S, id, t); S.provinces[id].siege = null; }
   // truces & exhaustion & prestige
+  for (const t of [...w.att, ...w.def]) if (S.nations[t]) S.nations[t].ai.lastPeace = S.day;
   const truceY = 5 + 0.1 * Math.min(100, demand?.cost || 0); // 5 years after a white peace, 15 after taking 100% warscore
   for (const a of winners) for (const b of losers) { if (!S.nations[a] || !S.nations[b]) continue; S.nations[a].truces[b] = S.day + yrs(truceY); S.nations[b].truces[a] = S.day + yrs(truceY); }
   for (const t of winners) { const n = S.nations[t]; if (n) n.prestige = Math.min(100, n.prestige + 5 + (demand?.cost || 0) / 10); }
@@ -199,8 +214,13 @@ export function diplomacyMonth(S) {
   for (const w of S.wars.slice()) {
     if (!w.att.length || !w.def.length || !S.nations[w.att[0]]?.alive || !S.nations[w.def[0]]?.alive) { S.wars = S.wars.filter(x => x !== w); invalidate(S); for (const t of [...w.att, ...w.def]) if (S.nations[t]) for (const id of provsOf(S, t)) setCtrl(S, id, t); continue; }
     for (const t of [...w.att, ...w.def]) { const n = S.nations[t]; if (n) n.warExhaustion = Math.max(0, Math.min(20, n.warExhaustion + 0.05 + (provsOf(S, t).some(id => S.provinces[id].ctrl !== t) ? 0.1 : 0) + mod(n, 'warExhaustion'))); }
-    // ticking warscore for holding the enemy capital
-    const dl = S.nations[w.def[0]]; if (dl && w.att.includes(S.provinces[dl.capital].ctrl)) w.tick = Math.min(25, w.tick + 1); else w.tick = Math.max(-10, w.tick - (S.day - w.start > 365 ? 0.5 : 0));
+    // ticking warscore (max ±25): +1 a month for holding the enemy leader's capital, +0.25 for each enemy fort
+    // (level 2+) held; the defender ticks back the same way; with nothing held it drifts toward zero
+    { const A = new Set(w.att), D = new Set(w.def); let t = 0;
+      const dl = S.nations[w.def[0]], al = S.nations[w.att[0]];
+      if (dl && A.has(S.provinces[dl.capital]?.ctrl)) t += 1; if (al && D.has(S.provinces[al.capital]?.ctrl)) t -= 1;
+      for (const p of S.provinces) { if (!p || p.k !== 'l' || !p.own || fortLevel(S, p) < 2) continue; if (D.has(p.own) && A.has(p.ctrl)) t += 0.25; else if (A.has(p.own) && D.has(p.ctrl)) t -= 0.25; }
+      w.tick = t ? Math.max(-25, Math.min(25, w.tick + t)) : w.tick - Math.sign(w.tick) * Math.min(Math.abs(w.tick), 0.5); }
     { // full occupation timer
       let dd = 0, od = 0, ad = 0, oa = 0; const A = new Set(w.att), B = new Set(w.def);
       for (const p of S.provinces) { if (!isLand(p) || !p.own) continue; const v = devOf(p); if (B.has(p.own)) { dd += v; if (A.has(p.ctrl)) od += v; } else if (A.has(p.own)) { ad += v; if (B.has(p.ctrl)) oa += v; } }
@@ -234,7 +254,7 @@ export function diplomacyYear(S) {
     if (o.tag === S.player || n.tag === S.player) continue;
     if (['tributary', 'march'].includes(n.subjectType)) continue;
     const limit = n.subjectType === 'union' ? 100 : 30;
-    if (n.subjectSince >= limit && o.rel === n.rel && !atWar(S, o.tag) && o.pts.dip > 200) { o.pts.dip -= 200; integrate(S, o.tag, n.tag); }
+    if (n.subjectSince >= limit && o.rel === n.rel && !atWar(S, o.tag) && freeDiplomats(o) > 0 && (o.annexes?.length || 0) < 2 && o.pts.dip > 100) startAnnex(S, o, n.tag);
   }
 }
 
@@ -264,7 +284,7 @@ export function emperorElection(S) {
   const votes = new Map();
   for (const e of electors) {
     let best = null, bv = -1e9;
-    for (const c of cands) { let v = opinion(S, e.tag, c.tag) + c.dev / 10 + (c.tag === e.tag ? 30 : 0); if (c.tag === 'HAB' && S.historyMode !== 'free' && S.date.y < 1740) v += 80; if (v > bv) { bv = v; best = c.tag; } }
+    for (const c of cands) { let v = opinion(S, e.tag, c.tag) + c.dev / 10 + (c.tag === e.tag ? 30 : 0); if (c.tag === 'HAB' && S.historyMode !== 'free' && S.date.y < 1740) v += 80; if (c.emperor) v += (S.hre?.ia || 0); if (v > bv) { bv = v; best = c.tag; } }
     votes.set(best, (votes.get(best) || 0) + 1);
   }
   let winner = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] || cands[0].tag;
@@ -293,6 +313,75 @@ export function peaceOptions(S, w, side) {
 export function peaceAcceptance(S, w, side, cost) {
   const ws = warScore(S, w) * (side === 'att' ? 1 : -1);
   const L = S.nations[side === 'att' ? w.def[0] : w.att[0]], years = (S.day - w.start) / 365;
-  const willing = ws + (L?.warExhaustion || 0) * 2 + years * 2;
-  return { ok: willing >= cost, willing: Math.round(willing), ws: Math.round(ws) };
+  let willing = ws + (L?.warExhaustion || 0) * 1.5 + Math.max(0, years - 2) * 2;
+  const W = new Set(side === 'att' ? w.att : w.def), cap = L && S.provinces[L.capital];
+  const capitalHeld = cap && W.has(cap.ctrl); if (L && ws < 80 && !capitalHeld) willing -= 30;
+  return { ok: willing >= cost, willing: Math.round(willing), ws: Math.round(ws), capitalHeld: !!capitalHeld };
 }
+
+// ---------- diplomats ----------
+// Every realm has 2 diplomats (+ modifiers). Each annexation, claim fabrication and improve-relations mission
+// keeps one busy until it is done.
+export const maxDiplomats = n => rankDiplomats(n) + Math.round(mod(n, 'diplomats'));
+export const dipBusy = n => (n.dipTasks?.length || 0) + (n.annexes?.length || 0);
+export const freeDiplomats = n => maxDiplomats(n) - dipBusy(n);
+export function sendDiplomat(S, n, kind, target, months) { n.dipTasks ||= []; if (freeDiplomats(n) <= 0) return `All ${maxDiplomats(n)} diplomats are busy`; n.dipTasks.push({ kind, target, until: S.day + Math.round(months * 30.4) }); return null; }
+// diplomatic relations: alliances, royal marriages, guarantees, vassals and marches. Base 4.
+export const relationsLimit = (n, S) => 4 + Math.round(mod(n, 'diploRelations')) + (nobleDiplomacy(n) && (!S || subjectCount(S, n) >= 2) ? 2 : 0);
+// Nobility privilege 'Noble Diplomatic Corps': +2 diplomatic relations while we have 2 or more subjects
+export const nobleDiplomacy = n => !!n.estates?.nobility?.priv?.includes('noble_diplomacy');
+export const subjectCount = (S, n) => alive(S).filter(m => m.subjectOf === n.tag).length;
+export function relationsUsed(S, n) { let k = (n.allies?.length || 0) + (n.marriages?.length || 0) + (n.guarantees?.length || 0); for (const m of alive(S)) if (m.subjectOf === n.tag && ['vassal', 'march'].includes(m.subjectType) && !m.imperialVassal) k++; return k; }
+export function diplomatsMonth(S) {
+  for (const n of alive(S)) {
+    if (n.dipTasks?.length) n.dipTasks = n.dipTasks.filter(t => { if (S.day < t.until) return true;
+      if (t.kind === 'claim') { const p = S.provinces[t.target]; if (p?.own && p.own !== n.tag && !p.claims.includes(n.tag)) { p.claims.push(n.tag); if (n.tag === S.player) log(S, `Our diplomat has fabricated a claim on ${p.name}.`, n.tag); } }
+      return false; });
+    // each relation over the limit costs 1 diplomatic power a month
+    const over = relationsUsed(S, n) - relationsLimit(n, S); if (over > 0) n.pts.dip = Math.max(0, n.pts.dip - over);
+  }
+}
+// ---------- annexing subjects takes time ----------
+// 8 diplomatic power per development (with modifiers), paid month by month over half a month per development
+// (6 to 60 months). Without the power that month, the annexation pauses. One annexation at a time.
+export const annexPlan = (n, T) => { const total = Math.round(T.dev * 8 * Math.max(0.0125, 1 + mod(n, 'annexCost'))); const months = Math.max(6, Math.min(60, Math.round(T.dev / 2))); return { total, months, monthly: Math.ceil(total / months) }; };
+export function startAnnex(S, n, tag) {
+  const T = S.nations[tag]; if (!T?.alive || T.subjectOf !== n.tag) return 'Not our subject';
+  n.annexes ||= []; if (n.annexes.some(a => a.tag === tag)) return `Already annexing ${T.name}`;
+  if (freeDiplomats(n) <= 0) return `All ${maxDiplomats(n)} diplomats are busy: each annexation needs one`;
+  if (atWar(S, T.tag) && !S.wars.some(w => (w.att.includes(n.tag) && w.att.includes(T.tag)) || (w.def.includes(n.tag) && w.def.includes(T.tag)))) return 'Not while they are at war without us';
+  const plan = annexPlan(n, T); n.annexes.push({ tag, done: 0, months: plan.months, monthly: plan.monthly, start: S.day });
+  if (n.tag === S.player) log(S, `We begin annexing ${T.name}: ${plan.months} months, ${plan.monthly} diplomatic power a month.`, n.tag);
+  return null;
+}
+export function annexMonth(S) {
+  for (const n of alive(S)) { if (n.annexing) { n.annexes = [n.annexing]; n.annexing = null; } if (!n.annexes?.length) continue;
+   for (const A of [...n.annexes]) { const T = S.nations[A.tag]; const drop = () => { n.annexes = n.annexes.filter(x => x !== A); };
+    if (!T?.alive || T.subjectOf !== n.tag) { drop(); continue; }
+    if (n.pts.dip < A.monthly) { A.stalled = true; continue; }
+    n.pts.dip -= A.monthly; A.done++; A.stalled = false;
+    if (A.done >= A.months) { drop(); integrate(S, n.tag, T.tag); invalidate(S); log(S, `${n.name} has annexed ${T.name}.`, n.tag, true); }
+   }
+  }
+}
+
+// ---------- the Emperor's diplomatic actions ----------
+// opinion from the Emperor's favour decays by 1 a month
+export function defendedEmpire(S, emp) { for (const m of alive(S)) if (m.hre && m.tag !== emp.tag) { m.grace ||= {}; m.grace[emp.tag] = Math.min(100, (m.grace[emp.tag] || 0) + (m.elector ? 100 : 50)); } }
+export function bestowGrace(S, emp, tag) {
+  const T = S.nations[tag]; if (!emp?.emperor) return 'Only the Emperor can bestow Imperial Grace';
+  if (!T?.hre || T.tag === emp.tag) return 'Only princes of the Empire'; if ((S.hre?.ia || 0) < 1) return 'Needs 1 imperial authority';
+  T.grace ||= {}; if ((T.grace[emp.tag] || 0) >= 50) return 'They already enjoy our grace';
+  S.hre.ia -= 1; T.grace[emp.tag] = 50; return null;
+}
+// Demand Unlawful Territory: a foreign realm holding imperial land must return it to the prince with a core on it
+// (or the Emperor). A realm much weaker than the Emperor gives it up; otherwise the Emperor gains a claim on it.
+export function demandUnlawful(S, emp, pid) {
+  const p = S.provinces[pid]; if (!emp?.emperor) return 'Only the Emperor can demand unlawful territory';
+  if (!p?.hreLand || !p.own || S.nations[p.own]?.hre) return 'Not imperial land held by a foreign realm';
+  const O = S.nations[p.own]; if (atWarWith(S, emp.tag, O.tag)) return 'Already at war with them';
+  const heir = alive(S).find(m => m.hre && p.cores.includes(m.tag)) || emp;
+  if (O.tag !== S.player && O.dev * 2 < emp.dev && S.rng() < 0.7) { setOwner(S, pid, heir.tag); setCtrl(S, pid, heir.tag); invalidate(S); log(S, `${O.name} returns ${p.name} to ${heir.name} at the Emperor's demand.`, emp.tag, true); defendedEmpire(S, emp); return null; }
+  if (!p.claims.includes(emp.tag)) p.claims.push(emp.tag); O.ae[emp.tag] = (O.ae[emp.tag] || 0); log(S, `${O.name} refuses to return ${p.name}. The Emperor now holds a claim on it.`, emp.tag, true); return null;
+}
+export function graceMonth(S) { for (const n of alive(S)) if (n.grace) for (const k in n.grace) { n.grace[k] -= 1; if (n.grace[k] <= 0) delete n.grace[k]; } }
