@@ -19,7 +19,7 @@ export const shipCount = (S, tag) => { const c = { heavy: 0, light: 0, galley: 0
 export const transportCap = (S, tag) => shipCount(S, tag).transport;
 export function navalForceLimit(S, n) {
   let coastDev = 0; for (const id of provsOf(S, n.tag)) { const p = S.provinces[id]; if (p.coast) coastDev += devOf(p); }
-  return Math.round(coastDev ? 4 + coastDev / 12 + mod(n, 'navalForceLimit') : 0);
+  return Math.round(coastDev ? (6 + coastDev / 11) * (1 + Math.max(-0.9, mod(n, 'navalForceLimitPct'))) + mod(n, 'navalForceLimit') : 0);
 }
 export function navalUpkeep(S, n) {
   const c = shipCount(S, n.tag), fl = navalForceLimit(S, n), total = c.heavy + c.light + c.galley + c.transport;
@@ -143,6 +143,10 @@ export function blockaded(S, p, by) {
   return Object.values(S.fleets).some(f => seas.has(f.loc) && f.owner !== p.own && (f.owner === by || friendsOf(S, by).has(f.owner)) && atWarWith(S, f.owner, p.own));
 }
 
+// starting navies (heavy, light, galleys, transports): close to the EU4 1444 fleets for the naval powers
+const NAVY_1444 = { ENG: [3, 8, 0, 8], FRA: [2, 6, 2, 6], CAS: [3, 6, 4, 6], POR: [2, 8, 0, 5], ARA: [2, 4, 10, 6], NAP: [1, 2, 8, 3], VEN: [2, 6, 16, 4], GEN: [1, 4, 8, 3],
+  TUR: [2, 6, 18, 8], MAM: [0, 4, 10, 4], DAN: [3, 8, 0, 6], SWE: [1, 4, 4, 4], NOR: [0, 3, 0, 2], SCO: [0, 3, 0, 3], BYZ: [0, 2, 4, 2], KNI: [0, 2, 4, 1], LUB: [1, 4, 0, 2],
+  BUR: [1, 6, 0, 4], HLL: [1, 4, 0, 2], MNG: [6, 10, 0, 10], KOR: [2, 6, 0, 4], JAP: [0, 4, 0, 4], TUN: [0, 2, 6, 2], MOR: [0, 3, 4, 2], TEU: [0, 2, 0, 2], ADE: [0, 3, 2, 2], OMA: [0, 4, 0, 2], GUJ: [0, 4, 0, 3], VIJ: [0, 4, 0, 3] };
 // starting navies for coastal realms
 export function initNavies(S) {
   S.fleets ||= {};
@@ -151,8 +155,9 @@ export function initNavies(S) {
     const cap = S.provinces[n.capital]; const port = cap.coast ? cap.id : provsOf(S, n.tag).find(id => S.provinces[id].coast);
     if (port == null) continue; const sea = seaNext(S, port)[0]; if (sea == null) continue;
     const med = cap.ll[1] < 46 && cap.ll[0] > -6 && cap.ll[0] < 42;
-    const k = Math.min(1, fl / 30);
-    const ships = [...Array(Math.round(4 * k)).fill('heavy'), ...Array(Math.round(5 * k)).fill('light'), ...Array(med ? Math.round(6 * k) : 0).fill('galley'), ...Array(Math.round(8 * k)).fill('transport')]
+    const k = Math.min(1.5, fl / 20), T = NAVY_1444[n.tag];
+    const [hv, lt, gl, tr] = T || [Math.round(2 * k), Math.round(5 * k), med ? Math.round(6 * k) : 0, Math.round(5 * k)];
+    const ships = [...Array(hv).fill('heavy'), ...Array(lt).fill('light'), ...Array(gl).fill('galley'), ...Array(tr).fill('transport')]
       .map(type => ({ type, hull: SHIPS[type].hull, morale: 1 }));
     if (ships.length) newFleet(S, n.tag, sea, ships);
   }

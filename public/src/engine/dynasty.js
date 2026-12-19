@@ -33,7 +33,7 @@ export function heirsYear(S) {
     if (!hasHeirs(n) || n.subjectType === 'union') continue;
     if (n.heir) { n.heir.age++; if (S.rng() < (n.heir.age < 5 ? 0.03 : 0.008)) { if (n.tag === S.player) S.popups.push({ type: 'info', title: 'The Heir Has Died', text: `${n.heir.name}, heir to the throne, has died at ${n.heir.age}.` }); n.heir = null; } continue; }
     const fertile = n.ruler.age >= 16 && n.ruler.age <= 60;
-    if (fertile && S.rng() < 0.12 * Math.max(0.2, 1 + mod(n, 'heirChance'))) { n.heir = makeHeir(S, n, 0); if (n.tag === S.player) log(S, `An heir is born: ${n.heir.name} (${n.heir.adm}/${n.heir.dip}/${n.heir.mil}).`, n.tag); }
+    if (fertile && S.rng() < 0.2 * Math.max(0.2, 1 + mod(n, 'heirChance'))) { n.heir = makeHeir(S, n, 0); if (n.tag === S.player) log(S, `An heir is born: ${n.heir.name} (${n.heir.adm}/${n.heir.dip}/${n.heir.mil}).`, n.tag); }
   }
 }
 
@@ -45,7 +45,7 @@ export function claimants(S, n) {
     const w = (0.5 + Math.min(1.5, c.dev / Math.max(10, n.dev))) * (1 + Math.max(0, c.prestige) / 100) * (kin ? 2 : 1) * (1 + c.ruler.dip / 10);
     out.push({ tag: t, w, kin }); }
   const tot = out.reduce((s, c) => s + c.w, 0);
-  for (const c of out) c.chance = Math.round(100 * 0.45 * c.w / Math.max(tot, 1) * Math.min(1, tot));
+  for (const c of out) c.chance = Math.max(1, Math.round(100 * 0.1 * c.w / Math.max(tot, 1) * Math.min(1, tot)));
   return out.sort((a, b) => b.w - a.w);
 }
 // realms whose ruler has no heir: the ones a death would throw into a succession crisis
@@ -77,8 +77,8 @@ export function succession(S, n, dead) {
       else if (R.tag === S.player) S.popups.push({ type: 'info', title: 'A Disputed Succession', text: `${W.name} has taken the throne of ${n.name}. We have a claim of our own: we may declare war on ${n.name} to press it.` }); }
     return `${W.name}'s ruler`;
   }
-  // a new house, or a cousin of the old one
-  if (S.rng() < 0.4) { n.ruler.dynasty = houseName(n) === dead.dynasty ? `${n.name}-${n.ruler.name}` : houseName(n); n.stab = Math.max(-3, n.stab - 1); n.prestige -= 10; log(S, `${dead.name} of ${n.name} died without an heir; a new house, ${n.ruler.dynasty}, takes the throne.`, n.tag); }
+  // usually a new native house (independent of any foreign house of the same name), sometimes a cousin of the old one
+  if (S.rng() < 0.7) { n.ruler.dynasty = houseName(n) === dead.dynasty ? `${n.name}-${n.ruler.name}` : houseName(n); n.stab = Math.max(-3, n.stab - 1); n.prestige -= 10; log(S, `${dead.name} of ${n.name} died without an heir; a new house, ${n.ruler.dynasty}, takes the throne.`, n.tag); }
   else n.ruler.dynasty = dead.dynasty;
   return n.ruler.name;
 }

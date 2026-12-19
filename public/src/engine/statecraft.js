@@ -62,23 +62,57 @@ export function togglePolicy(S, n, id) {
 const ESTATE_LAND = { clergy: 15, nobility: 30, burghers: 15 };
 // ---------------- estates ----------------
 export const ESTATES = {
+  // privileges: [id, name, effects, loyalty, influence, crownland taken] (reference/eu4_estates_privileges_and_advisors.Rmd)
   clergy: { name: 'Clergy', good: { stabCost: -0.1, unrest: -1 }, bad: { unrest: 2, stabCost: 0.1 },
-    priv: [['tithes', 'Church Tithes', { tax: -0.05 }, 15, 10], ['schools', 'Church Schools', { techCost: -0.03 }, 10, 10], ['inquisition', 'Religious Courts', { missionary: 0.02 }, 10, 15], ['clergy_adm', 'Clergy in the Administration', { admPts: 1 }, 10, 10, 10]],
+    priv: [['religious_state', 'Religious State', { admPts: 1 }, 0, 10, 10], ['clerical_ministers', 'Clerical Ministers', { admAdvisorCost: -0.1 }, 0, 5], ['clerical_oversight', 'Clerical Oversight', {}, 10, 10],
+      ['clerical_council', 'Clerical Advisory Council', { admAdvisorCost: -0.25 }, 0, 5], ['religious_diplomats', 'Religious Diplomats (+25 opinion from our faith)', { diploRep: 1 }, 0, 5],
+      ['interfaith', 'Enforced Interfaith Dialogue', { toleranceHeretic: 2, toleranceHeathen: 2, missionary: -0.01 }, -5, 5], ['religious_culture', 'One Faith, One Culture', { tax: 0.05, production: 0.05, manpower: 0.05 }, 0, 5],
+      ['monastic_breweries', 'Monastic Breweries (lump sum of 8 years of brewing income, +1 mercantilism)', {}, -5, 5], ['zealotry', 'Expansionist Zealotry', { morale: 0.05, warscoreCost: -0.05 }, 0, 10],
+      ['religious_orders', 'Establish Religious Orders', { morale: 0.05, missionary: 0.01 }, 0, 5], ['new_world_charters', 'Grant New World Charters', { colonistGrowth: 0.1 }, 0, 5],
+      ['inwards_perfection', 'Inwards Perfection', { stabCost: -0.15, devCost: -0.05, warscoreCost: 0.1 }, 5, 5]],
     support: ['Ask for the Church\'s blessing', 'Stability +1'] },
   nobility: { name: 'Nobility', good: { morale: 0.05, manpower: 0.1 }, bad: { manpower: -0.2, morale: -0.05 },
-    priv: [['officers', 'Noble Officer Corps', { generalPips: 1 }, 15, 10], ['serfdom', 'Strengthened Serfdom', { production: -0.05, manpower: 0.1 }, 20, 10], ['land_rights', 'Hereditary Land Rights', { tax: -0.05 }, 15, 15, 5], ['noble_mil', 'Nobles in the Military', { milPts: 1 }, 10, 10, 10], ['noble_diplomacy', 'Noble Diplomatic Corps (+2 diplomatic relations; needs 2+ subjects)', {}, 10, 10]],
+    priv: [['primacy_nobility', 'Primacy of the Nobility', { milPts: 1 }, 0, 10, 10], ['increased_levies', 'Increased Levies (scales with noble land)', {}, 0, 10], ['aristocratic_counselors', 'Aristocratic Counselors', { milAdvisorCost: -0.25 }, 0, 5],
+      ['right_of_counsel', 'Right of Counsel', {}, 10, 10], ['strong_duchies', 'Strong Duchies (+2 diplomatic relations; needs 2+ subjects)', { libertyDesire: -0.1 }, 0, 5],
+      ['noble_supremacy', 'Supremacy over the Crown (+10 loyalty and influence for every estate)', {}, 10, 10], ['integration_policy', 'Nobility Integration Policy', { annexCost: -0.05 }, 0, 5],
+      ['command_military', 'Command of the Military', { armyTraditionGain: 0.2, armyTraditionDecay: -0.05, leaderCost: -0.1 }, 0, 10], ['junker_primacy', 'Junker Primacy', { discipline: 0.025, armyTraditionYearly: 0.5 }, 0, 10],
+      ['grant_generalship', 'Grant Generalship', { freeLeaders: 1, armyTraditionYearly: 0.5 }, 0, 5]],
     support: ['Call the noble levies', '20% of max manpower'] },
   burghers: { name: 'Burghers', good: { production: 0.1, trade: 0.05 }, bad: { tax: -0.15, production: -0.05 },
-    priv: [['charters', 'Town Charters', { production: 0.05, tax: -0.05 }, 15, 10], ['monopoly', 'Trade Monopolies', { trade: 0.05, interest: 0.01 }, 10, 15], ['councils', 'Seats in the Council', { advisorCost: -0.1 }, 10, 10], ['burgher_dip', 'Burghers in the Diplomatic Corps', { dipPts: 1 }, 10, 10, 10], ['burgher_loans', 'Indebted to the Burghers (5 loans at 1%)', {}, 10, 10]],
+    priv: [['land_of_commerce', 'Land of Commerce', { dipPts: 1 }, 0, 10, 10], ['patronage_arts', 'Patronage of the Arts (+15 prestige at once)', { prestigeYearly: 0.5, prestigeDecay: -0.01 }, 0, 5],
+      ['commercial_board', 'Commercial Advisory Board', { dipAdvisorCost: -0.25 }, 0, 5], ['free_enterprise', 'Free Enterprise', {}, 10, 10], ['burgher_loans', 'Indebted to the Burghers (5 loans at 1%)', {}, 10, 10],
+      ['exclusive_trade', 'Exclusive Trade Rights (+3 mercantilism)', { trade: 0.2 }, 0, 10], ['monetary_policy', 'Control over Monetary Policy', { inflationReduction: 0.15, interest: -0.005, techCost: 0.05, ideaCost: 0.05, devCost: 0.05 }, 0, 5],
+      ['private_fleets', 'Private Trade Fleets', { trade: 0.05, shipCost: -0.1 }, 0, 5], ['burgher_bookkeeping', 'Burgher Bookkeeping', { interest: -0.005, buildCost: -0.05 }, 0, 5],
+      ['mercantilist_trade', 'Promote Mercantilist Trade (+1 mercantilism)', { tradeEfficiency: 0.05 }, 0, 5], ['trade_company_rights', 'Grant Trade Company Rights', { trade: 0.05 }, 0, 5],
+      ['encouraged_development', 'Encouraged Development', { devCost: -0.05 }, 0, 5]],
     support: ['Ask the guilds for a loan', '6 months of income, interest-free'] },
   dhimmi: { name: 'Dhimmi', good: { tax: 0.1, unrest: -1 }, bad: { unrest: 2, tax: -0.05 },
-    priv: [['dhimmi_rights', 'Guaranteed Autonomy', { unrest: -1 }, 15, 10], ['dhimmi_tax', 'Jizya Exemptions', { tax: -0.05, manpower: 0.05 }, 10, 5]], support: ['Raise a special tax on the Dhimmi', '6 months of income'] },
+    priv: [['dhimmi_autonomy', 'Guaranteed Dhimmi Autonomy', { toleranceHeathen: 2, missionary: -0.02 }, 15, 10], ['dhimmi_taxes', 'Dhimmi Taxes', { tax: 0.05 }, -5, 5], ['dhimmi_self_gov', 'Dhimmi Self-Governance', { unrest: -1 }, 10, 10], ['dhimmi_manpower', 'Manpower from Dhimmi', { manpower: 0.1 }, 0, 5]],
+    support: ['Raise a special tax on the Dhimmi', '6 months of income'] },
   cossacks: { name: 'Cossacks', good: { cavalry: 0.1, manpower: 0.1 }, bad: { unrest: 2, cavalry: -0.05 },
-    priv: [['cossack_land', 'Free Hosts on the Frontier', { cavalry: 0.1 }, 15, 10], ['cossack_registry', 'Registered Cossacks', { manpower: 0.1 }, 10, 10]], support: ['Call the Cossack hosts', '20% of max manpower'] },
+    priv: [['cossack_regiments', 'Establish the Cossack Regiments', { cavalry: 0.1 }, 10, 10], ['herding_rights', 'Prime Herding Rights', { manpower: 0.05, production: 0.05 }, 10, 5], ['expand_cossacks', 'Expand the Cossack Regiments', { cavalry: 0.05, forceLimit: 2 }, 0, 10], ['cossack_exploration', 'Cossack Exploration', { colonistGrowth: 0.1 }, 0, 5]],
+    support: ['Call the Cossack hosts', '20% of max manpower'] },
   tribes: { name: 'Tribes', good: { cavalry: 0.1, manpower: 0.15 }, bad: { unrest: 2, manpower: -0.1 },
-    priv: [['tribal_pastures', 'Grazing Rights', { manpower: 0.1 }, 15, 10], ['tribal_council', 'The Kurultai', { stabCost: -0.1 }, 10, 15]], support: ['Summon the clans to war', '20% of max manpower'] },
+    priv: [['contribute_warriors', 'Contribute Warriors', { manpower: 0.1 }, 0, 10], ['support_tribes', 'Support the Tribes', { unrest: -1 }, 10, 5], ['nomadic_mobility', 'Nomadic Mobility', { movement: 0.1 }, 0, 5], ['tribal_loyalty', 'Ensure Tribal Loyalty', { stabCost: -0.1 }, 10, 5]],
+    support: ['Summon the clans to war', '20% of max manpower'] },
   eunuchs: { name: 'Eunuchs', good: { tax: 0.1, advisorCost: -0.1 }, bad: { stabCost: 0.1, tax: -0.1 },
-    priv: [['eunuch_fleet', 'Treasure Fleets', { trade: 0.05 }, 15, 10], ['eunuch_court', 'Palace Administration', { advisorCost: -0.1 }, 10, 15]], support: ['Let the eunuchs run the treasury', '6 months of income, interest-free'] },
+    priv: [['eunuch_land', 'Eunuch Land Grants', { tax: 0.05 }, 10, 10, 5], ['imperial_exams', 'Imperial Examinations', { advisorCost: -0.1, admPts: 0.5 }, 0, 10], ['imperial_guard', 'Control over the Imperial Guard', { morale: 0.05 }, 0, 15]],
+    support: ['Let the eunuchs run the treasury', '6 months of income, interest-free'] },
+  janissaries: { name: 'Janissaries', good: { morale: 0.1, infantry: 0.1 }, bad: { unrest: 2, morale: -0.05 },
+    priv: [['janissary_regiments', 'Janissary Regiments', { infantry: 0.1, forceLimit: 2 }, 10, 10], ['janissary_land', 'Janissary Land Grants', { manpower: 0.1 }, 10, 10, 5], ['devshirme', 'Strict Devshirme System', { discipline: 0.025, unrest: 0.5 }, -5, 5]],
+    support: ['Call out the Janissaries', '20% of max manpower'] },
+  qizilbash: { name: 'Qizilbash', good: { morale: 0.05, cavalry: 0.1 }, bad: { unrest: 2, stabCost: 0.1 },
+    priv: [['qizilbash_regiments', 'Qizilbash Elite Regiments', { cavalry: 0.1 }, 10, 10], ['qizilbash_commanders', 'Promote Qizilbash Commanders', { leaderShock: 1 }, 5, 10], ['qizilbash_zeal', 'Religious Zeal', { morale: 0.05, missionary: 0.01 }, 5, 5]],
+    support: ['Rally the Qizilbash', '20% of max manpower'] },
+  ghilman: { name: 'Ghilman', good: { morale: 0.05, discipline: 0.025 }, bad: { unrest: 1, upkeep: 0.05 },
+    priv: [['ghilman_soldiers', 'Ghilman Slave Soldiers', { manpower: 0.1 }, 5, 10], ['royal_guard', 'Elite Royal Guard', { discipline: 0.025 }, 5, 10]],
+    support: ['Muster the royal guard', '20% of max manpower'] },
+  marathas: { name: 'Marathas', good: { manpower: 0.1, movement: 0.05 }, bad: { unrest: 2, manpower: -0.1 },
+    priv: [['maratha_nobility', 'Promote Maratha Nobility', { manpower: 0.1 }, 10, 10], ['maratha_leadership', 'Maratha Military Leadership', { morale: 0.05, leaderManeuver: 1 }, 5, 10], ['maratha_rule', 'Independent Maratha Rule', { unrest: -1 }, 15, 15, 5]],
+    support: ['Call the Maratha horse', '20% of max manpower'] },
+  jains: { name: 'Jains', good: { tax: 0.05, trade: 0.05 }, bad: { tax: -0.05, unrest: 1 },
+    priv: [['jain_families', 'Patronize Jain Families', { tax: 0.05 }, 10, 10], ['jain_clerics', 'Jain Clerical Class', { stabCost: -0.1 }, 5, 10], ['jain_temples', 'Build Jain Temples', { unrest: -1 }, 10, 5]],
+    support: ['Ask the Jain merchant houses for a loan', '6 months of income, interest-free'] },
 };
 // which estates each realm has, and what each is called there (reference: estates differ by faith, region and government)
 const MUSLIM = ['sunni', 'shiite', 'ibadi'], DHARMIC = ['hindu', 'buddhist', 'jain', 'sikh'];
@@ -88,6 +122,10 @@ export function estatesFor(n) {
   if (MUSLIM.includes(n.rel)) list.push('dhimmi');
   if (['POL', 'LIT', 'MOS', 'RUS', 'UKR', 'PLC', 'RYA', 'NOV', 'KIE'].includes(n.tag) || (n.formed || []).some(f => ['russia', 'commonwealth'].includes(f))) list.push('cossacks');
   if (['MNG', 'QNG'].includes(n.tag) || (n.formed || []).includes('qing')) list.push('eunuchs');
+  if (n.tag === 'TUR') list.push('janissaries');
+  if (['ARD', 'PER', 'SAF'].includes(n.tag) || (n.formed || []).includes('persia')) list.push('qizilbash');
+  if (['MAM', 'QAR', 'AKK', 'TIM'].includes(n.tag)) list.push('ghilman');
+  if (n.techGroup === 'indian' && n.rel === 'hindu') { list.push('jains'); if (['BAH', 'VIJ', 'MAR'].includes(n.tag) || n.dev > 200) list.push('marathas'); }
   return list;
 }
 export function estateName(n, k) {
@@ -103,6 +141,8 @@ function estateFx(n) {
     const e = n.estates[k]; if (!e) continue;
     if (e.loyalty >= 60) add(E.good); else if (e.loyalty < 30) add(E.bad);
     for (const id of e.priv) { const p = E.priv.find(x => x[0] === id); if (p) add(p[2]); }
+    // Increased Levies: up to +50% manpower with a large noble land share, at a small cost in tax
+    if (k === 'nobility' && e.priv.includes('increased_levies')) add({ manpower: Math.min(0.5, 0.33 * (e.land ?? 30) / 30), tax: -0.05 });
   }
   return out;
 }
@@ -110,8 +150,9 @@ export function estatesMonth(S, n) {
   initStatecraft(n);
   for (const k of estatesFor(n)) { const E = ESTATES[k];
     const e = n.estates[k];
-    const privLoy = e.priv.reduce((s, id) => s + (E.priv.find(x => x[0] === id)?.[3] || 0), 0);
-    const privInf = e.priv.reduce((s, id) => s + (E.priv.find(x => x[0] === id)?.[4] || 0), 0);
+    const sup = n.estates.nobility?.priv.includes('noble_supremacy') && k !== 'nobility' ? 10 : 0;
+    const privLoy = sup + e.priv.reduce((s, id) => s + (E.priv.find(x => x[0] === id)?.[3] || 0), 0);
+    const privInf = sup + e.priv.reduce((s, id) => s + (E.priv.find(x => x[0] === id)?.[4] || 0), 0);
     const target = 45 + mod(n, 'estateLoyalty') + privLoy - Math.max(0, n.stab) * -2 + (n.stab < 0 ? -10 : 0);
     e.loyalty += (Math.min(100, target) - e.loyalty) * 0.03;
     const infTarget = (k === 'nobility' ? 40 : 30) + privInf;
@@ -124,7 +165,16 @@ export function estatesMonth(S, n) {
 }
 export function grantPrivilege(S, n, estate, id) {
   const e = n.estates[estate]; if (!e || e.priv.includes(id)) return 'Already granted';
-  if (id === 'noble_diplomacy' && alive(S).filter(m => m.subjectOf === n.tag).length < 2) return 'Needs 2 or more subjects';
+  if (e.priv.length >= 5 + Math.round(mod(n, 'maxPrivileges'))) return 'An estate can hold at most 5 privileges';
+  if (/_supremacy$/.test(id) && e.influence < 60) return 'The estate needs 60 influence to claim supremacy';
+  if (id === 'strong_duchies' && alive(S).filter(m => m.subjectOf === n.tag).length < 2) return 'Needs 2 or more subjects';
+  if (id === 'junker_primacy' && !['BRA', 'PRU'].includes(n.tag)) return 'Only Brandenburg or Prussia';
+  if (id === 'religious_orders' && n.rel !== 'catholic') return 'Only Catholic realms';
+  if (id === 'inwards_perfection' && !['confucian', 'buddhist', 'mahayana', 'theravada', 'shinto'].includes(n.rel)) return 'Only Confucian, Buddhist or Shinto realms';
+  if (id === 'monastic_breweries') { n.treasury += Math.round((n.income?.prod || 1) * 12 * 8 * 0.1); n.mercantilism = Math.min(100, (n.mercantilism ?? 10) + 1); }
+  if (id === 'patronage_arts') n.prestige = Math.min(100, n.prestige + 15);
+  if (id === 'exclusive_trade') n.mercantilism = Math.min(100, (n.mercantilism ?? 10) + 3);
+  if (id === 'mercantilist_trade') n.mercantilism = Math.min(100, (n.mercantilism ?? 10) + 1);
   const P = ESTATES[estate].priv.find(x => x[0] === id); e.land = (e.land ?? ESTATE_LAND[estate]) + (P?.[5] || 0);
   e.priv.push(id); e.loyalty = Math.min(100, e.loyalty + 10); refreshIdeaMods(S, n); return null;
 }
@@ -139,8 +189,8 @@ export function estateSupport(S, n, estate) {
   if (e.loyalty < 40) return 'Their loyalty is too low';
   e.loyalty -= 20; e.lastSupport = S.day;
   if (estate === 'clergy') n.stab = Math.min(3, n.stab + 1);
-  if (['nobility', 'cossacks', 'tribes'].includes(estate)) n.manpower = Math.min(n.maxManpower * 1.2, n.manpower + n.maxManpower * 0.2);
-  if (['burghers', 'dhimmi', 'eunuchs'].includes(estate)) n.treasury += Math.max(30, (n.income?.gross || 5) * 6);
+  if (['nobility', 'cossacks', 'tribes', 'janissaries', 'qizilbash', 'ghilman', 'marathas'].includes(estate)) n.manpower = Math.min(n.maxManpower * 1.2, n.manpower + n.maxManpower * 0.2);
+  if (['burghers', 'dhimmi', 'eunuchs', 'jains'].includes(estate)) n.treasury += Math.max(30, (n.income?.gross || 5) * 6);
   return null;
 }
 
@@ -179,8 +229,8 @@ const GENERAL_NAMES = ['Gonzalo', 'Jan', 'Matthias', 'Gustav', 'Mehmed', 'Ahmad'
 export function recruitGeneral(S, n, army) {
   if (!army || army.owner !== n.tag) return 'No army';
   if (army.general) return 'This army already has a general';
-  if (n.pts.mil < 50) return 'Need 50 MIL';
-  n.pts.mil -= 50;
+  const gc = Math.round(50 * Math.max(0.2, 1 + mod(n, 'leaderCost'))); if (n.pts.mil < gc) return `Need ${gc} MIL`;
+  n.pts.mil -= gc;
   const budget = 2 + Math.floor((n.armyTradition || 0) / 20) + mod(n, 'generalPips') + Math.floor(S.rng() * 4);
   const g = { name: S.rng.pick(GENERAL_NAMES), fire: 0, shock: 0, man: 0, siege: 0, born: S.day };
   for (let k = 0; k < budget; k++) { const r = S.rng(); const key = r < 0.33 ? 'fire' : r < 0.66 ? 'shock' : r < 0.9 ? 'man' : 'siege'; if (g[key] < 6) g[key]++; }
@@ -217,6 +267,7 @@ export function aiStatecraft(S, n) {
   for (const k of estatesFor(n)) { const E = ESTATES[k];
     const e = n.estates[k]; if (!e) continue;
     if (e.loyalty < 35) { const p = E.priv.find(x => !e.priv.includes(x[0])); if (p) grantPrivilege(S, n, k, p[0]); }
+    else if (e.priv.length === 0 && S.rng() < 0.01) { const p = E.priv.find(x => !e.priv.includes(x[0])); if (p) grantPrivilege(S, n, k, p[0]); } // AI usually takes the estate's first privilege early
     else if (e.influence > 75 && e.priv.length) revokePrivilege(S, n, k, e.priv[e.priv.length - 1]);
   }
   // missionary

@@ -1,5 +1,5 @@
 // Effect helpers handed to event/mission scripts (the "E" argument).
-import { addMod, log, provsOf, atWarWith, setOwner, alive, areaShare, devOf, opinion, atWar } from './core.js';
+import { addMod, log, provsOf, atWarWith, setOwner, alive, areaShare, devOf, opinion, atWar, invalidate } from './core.js';
 import { takeMandate, news, greatSacrifice, shogunEnd } from './realms.js';
 import { integrate, declareWar } from './diplomacy.js';
 import { newArmy } from './military.js';
@@ -7,7 +7,7 @@ import { newRuler } from './state.js';
 
 export function makeEffects(S) {
   const N = t => (typeof t === 'string' ? S.nations[t] : t);
-  return {
+  const E = {
     gold: (n, a) => { N(n).treasury += a; },
     // rebels of a kind ('pretender', 'peasant', 'separatist' with tag) in the realm's most developed provinces
     rebels: (n, kind, stacks = 2, size = 6, tag) => { const x = N(n); const ids = provsOf(S, x.tag).sort((a, b) => devOf(S.provinces[b]) - devOf(S.provinces[a]));
@@ -53,18 +53,25 @@ export function makeEffects(S) {
     integrate: (o, s) => { if (S.nations[s]?.alive) integrate(S, o, s); },
     rename: (t, name, color) => { const n = S.nations[t]; if (!n) return; log(S, `${n.name} is now known as ${name}.`, t, true); n.name = name; if (color) n.color = color; for (const id of provsOf(S, t)) S.dirty.add(id); S.renamed = (S.renamed || 0) + 1; },
     // The Burgundian inheritance: the heir's husband takes every Burgundian land; France keeps cores on the lands in its own kingdom
-    inherit: (from, areasA, toA, areasB, toB) => {
-      const B = S.nations[from], H = S.nations[toA]; if (!B?.alive || !H?.alive) return;
-      const ids = provsOf(S, from); const frenchPart = new Set(areasB.flatMap(a => S.areas[a] || []));
-      for (const id of ids) { setOwner(S, id, toA); const p = S.provinces[id]; if (!p.cores.includes(toA)) p.cores.push(toA); if (frenchPart.has(id) && S.nations[toB]?.alive && !p.cores.includes(toB)) p.cores.push(toB); }
-      // the Burgundian personal unions (Brabant, Flanders, Holland) are annexed into the heir; Nevers goes to France
+    // Burgundy takes in its own personal unions (Brabant, Flanders, Holland...); Nevers goes to France
+    absorbUnions: (from) => {
+      const B = S.nations[from]; if (!B?.alive) return;
       for (const n of Object.values(S.nations)) if (n.alive && n.subjectOf === from) {
         if (n.tag === 'NEV' && S.nations.FRA?.alive) { for (const id of provsOf(S, n.tag)) { setOwner(S, id, 'FRA'); const q = S.provinces[id]; if (!q.cores.includes('FRA')) q.cores.push('FRA'); } n.alive = false; n.subjectOf = null; continue; }
-        if (n.subjectType === 'union') { for (const id of provsOf(S, n.tag)) { setOwner(S, id, toA); const q = S.provinces[id]; if (!q.cores.includes(toA)) q.cores.push(toA); } n.alive = false; n.subjectOf = null; continue; }
-        n.subjectOf = toA;
+        if (n.subjectType === 'union') { for (const id of provsOf(S, n.tag)) { setOwner(S, id, from); const q = S.provinces[id]; if (!q.cores.includes(from)) q.cores.push(from); } n.alive = false; n.subjectOf = null; }
       }
-      B.alive = false;
-      news(S, 'The Burgundian Inheritance', `Mary of Burgundy has married into ${H.name}. The Low Countries, Burgundy and the rest of the Burgundian lands pass to ${H.name}${S.nations[toB]?.alive ? `. ${S.nations[toB].name} refuses to accept the loss and holds cores on the Burgundian lands within the kingdom of France` : ''}.`, toA);
+      invalidate(S);
+    },
+    // the Burgundian inheritance: Burgundy absorbs its unions, then passes to the heir in a personal union;
+    // the crown named in toB keeps cores on the Burgundian lands inside its kingdom
+    inherit: (from, areasA, toA, areasB, toB) => {
+      const B = S.nations[from], H = S.nations[toA]; if (!B?.alive || !H?.alive) return;
+      E.absorbUnions(from);
+      const frenchPart = new Set(areasB.flatMap(a => S.areas[a] || []));
+      for (const id of provsOf(S, from)) { const p = S.provinces[id]; if (frenchPart.has(id) && S.nations[toB]?.alive && !p.cores.includes(toB)) p.cores.push(toB); }
+      B.subjectOf = toA; B.subjectType = 'union'; B.subjectSince = 0; B.allies = []; B.ruler.dynasty = H.ruler.dynasty; B.heir = null;
+      invalidate(S);
+      news(S, 'The Burgundian Inheritance', `Mary of Burgundy has married into ${H.name}. Burgundy, now holding the whole of the Low Countries, passes into a personal union under ${H.name}${S.nations[toB]?.alive ? `. ${S.nations[toB].name} refuses to accept it and holds cores on the Burgundian lands within France` : ''}.`, toA);
     },
     reformation: (n, rel) => {
       const centre = n ? S.provinces[n.capital] : S.provinces[S.nations.SAX?.capital || 1];
@@ -73,4 +80,5 @@ export function makeEffects(S) {
       S.flags.reformation = true; log(S, 'The Protestant Reformation has begun.', n?.tag, true);
     },
   };
+  return E;
 }

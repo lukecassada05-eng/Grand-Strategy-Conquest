@@ -1,6 +1,8 @@
 // Describes in plain words what an event option, peace deal or call to arms will do,
 // by running the option against a copy of the nation with a recording effects helper.
-import { EVENTS } from '../data/events.js';
+import { EVENTS as BASE_EVENTS } from '../data/events.js';
+import { RANDOM_EVENTS } from '../data/events_random.js';
+const EVENTS = [...RANDOM_EVENTS, ...BASE_EVENTS];
 import { makeEffects } from './effects.js';
 
 const FX_NAMES = {
@@ -87,8 +89,13 @@ const FX_NAMES = {
   navalAttrition: 'Naval attrition',
   garrison: 'Garrison size',
   heirChance: 'Heir chance',
+  admAdvisorCost: 'Administrative advisor cost',
+  dipAdvisorCost: 'Diplomatic advisor cost',
+  milAdvisorCost: 'Military advisor cost',
+  leaderCost: 'Leader cost',
+  maxPrivileges: 'Max privileges per estate',
 };
-const BAD_WHEN_UP = new Set(['mercUpkeep', 'admTechCost', 'dipTechCost', 'milTechCost', 'autonomyChange', 'territoryAutonomy', 'shipBuildTime', 'separatism', 'stateUpkeep', 'infraCost', 'buildTime', 'greatProjectCost', 'prestigeDecay', 'warExhaustionMonthly', 'cultureConversion', 'reformCost', 'fabricateTime', 'corruption', 'libertyDesire', 'unjustifiedDemands', 'armyTraditionDecay', 'cavalryCost', 'recruitTime', 'navalAttrition', 'damageTaken', 'ideaCost', 'embraceCost', 'warscoreCost', 'annexCost', 'mercCost', 'coreCost', 'fortMaint', 'shipCost', 'unrest', 'ae', 'techCost', 'interest', 'devCost', 'buildCost', 'advisorCost', 'upkeep', 'recruitCost', 'coreTime', 'stabCost', 'attrition', 'warExhaustion']);
+const BAD_WHEN_UP = new Set(['admAdvisorCost', 'dipAdvisorCost', 'milAdvisorCost', 'leaderCost', 'mercUpkeep', 'admTechCost', 'dipTechCost', 'milTechCost', 'autonomyChange', 'territoryAutonomy', 'shipBuildTime', 'separatism', 'stateUpkeep', 'infraCost', 'buildTime', 'greatProjectCost', 'prestigeDecay', 'warExhaustionMonthly', 'cultureConversion', 'reformCost', 'fabricateTime', 'corruption', 'libertyDesire', 'unjustifiedDemands', 'armyTraditionDecay', 'cavalryCost', 'recruitTime', 'navalAttrition', 'damageTaken', 'ideaCost', 'embraceCost', 'warscoreCost', 'annexCost', 'mercCost', 'coreCost', 'fortMaint', 'shipCost', 'unrest', 'ae', 'techCost', 'interest', 'devCost', 'buildCost', 'advisorCost', 'upkeep', 'recruitCost', 'coreTime', 'stabCost', 'attrition', 'warExhaustion']);
 export function fxText(fx) {
   return Object.entries(fx).filter(([, v]) => v).map(([k, v]) => {
     const pct = Math.abs(v) < 1 && !['advisors', 'diploRelations', 'diplomats', 'toleranceHeretic', 'toleranceHeathen', 'toleranceOwn', 'promotedCultures', 'buildingSlots', 'freeLeaders', 'missionaries', 'leaderSiege', 'leaderFire', 'leaderShock', 'leaderManeuver', 'armyTraditionYearly', 'navalTradition', 'enemyAttrition', 'separatism', 'corruption', 'autonomyChange', 'warExhaustionMonthly', 'unrest', 'colonists', 'fort', 'forceLimit', 'colonialRange', 'allies', 'admPts', 'dipPts', 'milPts', 'generalPips', 'diploRep', 'prestigeYearly', 'merchants', 'navalForceLimit', 'holyWar', 'estateLoyalty', 'papalInfluence', 'states', 'inflationReduction', 'absolutism', 'manpowerFlat', 'govCapFlat'].includes(k);

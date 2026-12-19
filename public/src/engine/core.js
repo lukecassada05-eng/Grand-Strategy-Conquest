@@ -85,6 +85,7 @@ export function opinion(S, a, b) {
   if (A.rel === B.rel) o += 15; else o -= 10;
   if (A.allies.includes(b)) o += 60;
   o += A.grace?.[b] || 0;
+  if (A.rel === B.rel && B.estates?.clergy?.priv?.includes('religious_diplomats')) o += 25;
   if (A.rivals.includes(b)) o -= 100;
   if (S.histRivals?.[a + '|' + b]) o -= 25;
   if (S.histFriends?.[a + '|' + b]) o += 40;

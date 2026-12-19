@@ -1,11 +1,26 @@
 // Event engine. Player events become popups (game pauses); AI picks by weight.
-import { EVENTS } from '../data/events.js';
+import { EVENTS as BASE } from '../data/events.js';
+import { RANDOM_EVENTS } from '../data/events_random.js';
+// the reference's random events replace the older generic ones of the same kind
+const REPLACED = new Set(['harvest', 'plague', 'comet', 'scandal']);
+export const EVENTS = [...BASE.filter(e => !REPLACED.has(e.id)), ...RANDOM_EVENTS];
+const tagHash = t => [...t].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0;
+function pulse(S, n, kind) {
+  const pool = EVENTS.filter(ev => ev.pulse === kind && (!ev.group || (n.ideas?.groups || []).some(g => ev.group.includes(g.id) && g.taken > 0)) && (!ev.trigger || ev.trigger(S, n, E)));
+  const w = pool.map(ev => (ev.weight ?? 1) * (kind === 'five' ? Math.max(1, ...(n.ideas?.groups || []).filter(g => ev.group.includes(g.id)).map(g => g.taken)) : 1));
+  let r = S.rng() * w.reduce((a, b) => a + b, 0); for (let k = 0; k < pool.length; k++) if ((r -= w[k]) <= 0) return fire(S, pool[k], n);
+}
 import { alive } from './core.js';
 import { makeEffects } from './effects.js';
 
 let E = null;
 export function eventsMonth(S) {
   E = E || makeEffects(S); E = makeEffects(S);
+  // pulses: every 2 years (60% of the time an event from the bi-yearly pool), every 5 years an idea group event
+  const m = S.date.y * 12 + S.date.m;
+  for (const n of alive(S)) { const h = tagHash(n.tag);
+    if ((m + h) % 24 === 0 && S.rng() < 0.6) pulse(S, n, 'bi');
+    if ((m + h) % 60 === 30 && n.ideas?.groups?.some(g => g.taken > 0)) pulse(S, n, 'five'); }
   for (const ev of EVENTS) {
     if (ev.date) {
       if (S.flags['ev_' + ev.id] || S.date.y < ev.date.y || (S.date.y === ev.date.y && S.date.m < ev.date.m)) continue;
@@ -17,6 +32,7 @@ export function eventsMonth(S) {
       for (const t of ev.who || alive(S).map(n => n.tag)) { const n = S.nations[t]; if (n?.alive && (!ev.trigger || ev.trigger(S, n, E))) fire(S, ev, n); }
       continue;
     }
+    if (ev.pulse) continue;
     for (const n of alive(S)) {
       if (ev.who && !ev.who.includes(n.tag)) continue;
       if (S.rng() >= 1 / ev.mtth) continue;

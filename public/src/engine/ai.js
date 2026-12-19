@@ -37,6 +37,10 @@ export function aiNationMonth(S, n) {
 function economy(S, n) {
   // advisors: spend up to ~20% of income (more if rich)
   n.adv = n.adv || { adm: 0, dip: 0, mil: 0 };
+  // advisor types: what fits the realm's situation
+  n.advType = { adm: (n.inflation || 0) > 5 ? 'master_of_mint' : (n.overext || 0) > 50 ? 'theologian' : n.prestige < 0 ? 'philosopher' : 'treasurer',
+    dip: (n.income?.trade || 0) > (n.income?.tax || 0) ? 'trader' : n.subjects?.length || Object.values(S.nations).some(m => m.subjectOf === n.tag) ? 'statesman' : 'diplomat',
+    mil: S.date.y > 1560 ? 'commandant' : atWar(S, n.tag) ? 'army_reformer' : 'recruitmaster' };
   const gross = n.income?.gross || 0, rich = n.treasury > gross * 24;
   for (const c of ['adm', 'mil', 'dip']) {
     const total = () => ['adm', 'dip', 'mil'].reduce((s, k) => s + advisorPrice(S, n.adv[k]), 0);

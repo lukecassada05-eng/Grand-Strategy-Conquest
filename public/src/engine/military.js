@@ -56,6 +56,7 @@ export function canEnter(S, tag, pid) {
   if (atWarWith(S, tag, p.own) || friendsOf(S, tag).has(p.own)) return true;
   return n.access?.includes(p.own) || false;
 }
+export function straitOpen(S, tag, x, y) { const P = S.provinces, ay = new Set(P[y].adj); return !P[x].adj.some(j => P[j]?.k === 's' && ay.has(j) && seaBlocked(S, tag, j)); }
 export function moveArmy(S, a, dest) {
   if (a.battle) return false;
   if (S.provinces[dest]?.k === 'l' && !canEnter(S, a.owner, dest)) return false; // no entering foreign land without access
@@ -65,6 +66,8 @@ export function moveArmy(S, a, dest) {
   // crossing the sea needs transports (each carries 2 regiments) and no stronger hostile fleet in the way
   pass.sea = !!n && transportCap(S, a.owner) * 2 >= a.regs.length;
   pass.seaOk = id => !seaBlocked(S, a.owner, id);
+  // a strait (e.g. Dover–Calais, the Bosporus) can be crossed on foot unless a stronger hostile fleet holds its sea zone
+  pass.strait = (x, y) => straitOpen(S, a.owner, x, y);
   // zone of control: an army next to a hostile fort cannot march on to another province next to the same fort
   if (!a.owner.startsWith('REB')) {
     S._hf ||= new Map(); const key = a.owner + ':' + S.day; let hf = S._hf.get(key);
@@ -91,6 +94,8 @@ export function moveProblem(S, a, dest) {
   if (!tryPath(all, true)) return `There is no route from ${P[a.loc].name} to ${q.name}.`;
   // only by sea
   if (!tryPath(all, false)) { const need = Math.ceil(a.regs.length / 2), have = transportCap(S, a.owner); if (have * 2 < a.regs.length) return `${q.name} can only be reached by sea. This army needs ${need} transport${need === 1 ? '' : 's'}; we have ${have}. Build transports in a coastal province (Navy tab).`; }
+  { const st = id => true; st.strait = (x, y) => straitOpen(S, a.owner, x, y); st.seaOk = id => !seaBlocked(S, a.owner, id);
+    if (!tryPath(st, transportCap(S, a.owner) * 2 >= a.regs.length)) return `An enemy fleet commands the waters on the way to ${q.name}: armies cannot cross a strait or sail past a stronger hostile fleet. Win control of that sea zone with our navy first.`; }
   // borders: whose land is in the way
   if (!tryPath(base, transportCap(S, a.owner) * 2 >= a.regs.length)) {
     const path = tryPath(all, transportCap(S, a.owner) * 2 >= a.regs.length) || [];

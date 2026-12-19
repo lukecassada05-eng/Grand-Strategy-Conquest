@@ -40,9 +40,9 @@ export function becomeDefender(S, n) {
 // ---------------- Parliament ----------------
 export const PARL_ISSUES = [['colonies', 'Charting of the Colonies', { colonists: 1, colonistGrowth: 0.2 }], ['integration', 'Integration Act', { coreCost: -0.15, tax: 0.1, annexCost: -0.1 }],
   ['marque', 'Letters of Marque', { navalMorale: 0.1, navalForceLimit: 3 }], ['conscription', 'Conscription Act', { reinforce: 0.2, recruitCost: -0.1 }]];
-export const hasParliament = n => ['ENG', 'GBR'].includes(n.tag) || (n.formed || []).some(f => ['britain', 'angevin'].includes(f));
+export const hasParliamentOld = n => ['ENG', 'GBR'].includes(n.tag) || (n.formed || []).some(f => ['britain', 'angevin'].includes(f));
 export function passIssue(S, n, id) {
-  if (!hasParliament(n)) return 'We have no parliament';
+  if (!hasParliamentOld(n)) return 'We have no parliament';
   const is = PARL_ISSUES.find(x => x[0] === id); if (!is) return 'No such issue';
   if ((n.parlUntil || 0) > S.day) return 'Parliament is still debating the last act';
   const cost = Math.round(50 + n.dev * 0.2); if (n.treasury < cost) return `Bribing the seats costs ${cost} ducats`;
@@ -106,7 +106,7 @@ export function staticsYear(S) {
     const pp = n.powerProjection || 0, pr = n.prestige / 100;
     addMod(S, n, 'Prestige and Power', 14, { morale: 0.1 * pr, trade: 0.15 * pr, improveRelations: 0.5 * pr, ae: -0.1 * Math.max(0, pr), advisorCost: -0.1 * Math.max(0, pr), fortDefense: pp * 0.001, admPts: pp >= 50 ? 1 : 0, dipPts: pp >= 50 ? 1 : 0, milPts: pp >= 50 ? 1 : 0 });
     // army professionalism: generals and a standing army raise it, peace slowly lowers it
-    const fl = Math.max(1, (6 + n.dev / 10) * (1 + mod(n, 'forceLimitPct')) + mod(n, 'forceLimit'));
+    const fl = Math.max(1, (5 + n.dev / 12) * (1 + mod(n, 'forceLimitPct')) + mod(n, 'forceLimit'));
     n.professionalism = Math.max(0, Math.min(100, (n.professionalism || 0) + (n.generals?.length || 0) * 1 + (atWar(S, n.tag) ? 2 : -1) + (n.armyTradition || 0) / 50));
     const ap = n.professionalism / 100; if (ap > 0) addMod(S, n, 'Army Professionalism', 14, { infantry: 0.1 * ap, cavalry: 0.1 * ap, siege: 0.2 * ap }); void fl;
     // innovativeness: +4 for each technology ahead of its time
@@ -118,10 +118,7 @@ export function staticsYear(S) {
       const m = n.militarization / 100; addMod(S, n, 'Prussian Monarchy', 14, { discipline: 0.1 * m, upkeep: -0.2 * m, reinforce: 0.2 * m, govCap: -0.5 });
       if (n.ruler && n.ruler.mil < 3) n.ruler.mil = 3;
     }
-    // Parliament: an act every ten years, or the realm loses prestige
-    if (hasParliament(n)) {
-      if ((n.parlUntil || 0) < S.day - 365 * 2) { if (n.tag === S.player) { n.prestige = Math.max(-100, n.prestige - 20); log(S, 'Parliament has not passed an act in years. Prestige −20.', n.tag); } else passIssue(S, n, PARL_ISSUES[Math.floor(S.rng() * PARL_ISSUES.length)][0]); }
-    }
+    // Parliament now lives in government.js
     // faith choice for the AI
     if (n.tag !== S.player && FAITH_CHOICES[n.rel] && !n.faith) setFaith(S, n, FAITH_CHOICES[n.rel][Math.floor(S.rng() * FAITH_CHOICES[n.rel].length)][0]);
     if (n.subjectType === 'march') addMod(S, n, 'March', 14, { morale: 0.2, discipline: 0.05, reinforce: 0.2 });

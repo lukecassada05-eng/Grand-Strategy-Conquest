@@ -1,9 +1,10 @@
+import * as GV from './government.js';
 import { initDynasties, heirsYear } from './dynasty.js';
 // Game loop + the player's action API. Pure logic: runs in the browser and in Node (tests).
 import { CONFIG } from '../data/config.js';
 import { addDay, makeRng } from './util.js';
 import { indexOwners, alive, log, devOf, atWarWith, setOwner, provsOf, invalidate, mod, addMod } from './core.js';
-import { economyMonth, techCost, devCost, startColony, colonistsOf, coloniesActive, buildingCost, canBuild, startBuilding, buildMonths, BUILDINGS, buildingsMonth } from './economy.js';
+import { economyMonth, techCost, devCost, startColony, colonistsOf, coloniesActive, buildingCost, canBuild, startBuilding, buildMonths, BUILDINGS, buildingsMonth, forceLimit } from './economy.js';
 import * as ECO from './economy.js';
 import { militaryDay, militaryMonth, recruit, moveArmy, newArmy, menOf } from './military.js';
 import * as MIL from './military.js';
@@ -13,7 +14,7 @@ import * as DLC from './dlc.js';
 import { ALLIANCES_1444, MARRIAGES_1444, GUARANTEES_1444, RIVALS_1444, FRIENDS_1444 } from '../data/diplomacy1444.js';
 import { initStatecraft } from './statecraft.js';
 import { makeNation } from './state.js';
-import { startAnnex, annexMonth, sendDiplomat, diplomatsMonth, defendedEmpire, bestowGrace, demandUnlawful, graceMonth } from './diplomacy.js';
+import { claimReach, startAnnex, annexMonth, sendDiplomat, diplomatsMonth, defendedEmpire, bestowGrace, demandUnlawful, graceMonth } from './diplomacy.js';
 import { initRanks, ranksMonth, raiseRank } from './rank.js';
 import { diplomacyMonth, diplomacyYear, declareWar, casusBelli, makePeace, buildDemand, acceptsPeace, aiAcceptsAlliance, makeAlliance, breakAlliance, joinWar, warScore, hasTruce, emperorElection, integrate, peaceOptions, peaceAcceptance } from './diplomacy.js';
 import { aiNationMonth, aiArmies } from './ai.js';
@@ -80,20 +81,22 @@ export function initGame(S) {
     for (const [a, b] of FRIENDS_1444) { S.histFriends ||= {}; S.histFriends[a + '|' + b] = S.histFriends[b + '|' + a] = true; } }
   // strength adjustments: a stronger Lancastrian England and Habsburg Austria, a Bohemia in interregnum
   { const E = S.nations.ENG, A = S.nations.HAB, B = S.nations.BOH;
+    { const Sc = S.nations.SCO; if (Sc) addMod(S, Sc, 'Clan Feuds', 360, { manpower: -0.25, tax: -0.1, morale: -0.1, forceLimit: -4 }); }
     if (E) { addMod(S, E, 'Lancastrian Kingdom', 600, { morale: 0.1, manpower: 0.2, infantry: 0.1, forceLimit: 5 }); E.ruler = { ...E.ruler, adm: Math.max(E.ruler?.adm || 0, 2), dip: Math.max(E.ruler?.dip || 0, 2), mil: Math.max(E.ruler?.mil || 0, 2) }; }
     if (A) { addMod(S, A, 'House of Habsburg', 600, { tax: 0.1, manpower: 0.15, diploRep: 1, morale: 0.05, forceLimit: 4 }); A.ruler = { ...A.ruler, adm: 3, dip: 3, mil: 1 }; A.treasury += 100; }
     if (B) { addMod(S, B, 'Bohemian Interregnum', 180, { tax: -0.15, manpower: -0.2, morale: -0.1, stabCost: 0.1 }); for (const id of provsOf(S, 'BOH')) { const p = S.provinces[id]; p.d = p.d.map(v => Math.max(1, Math.round(v * 0.85))); } } }
-  initDynasties(S); initRanks(S); ST.initStatics(S);
+  initDynasties(S); initRanks(S); GV.initGovernments(S); ST.initStatics(S);
   STATES.initStates(S);
   RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S);
   NV.initNavies(S); RL.shogunInit(S);
   invalidate(S);
   ideasYear(S); economyMonth(S); rankGreatPowers(S); pickRivals(S); historyYear(S);
   const startGold = Object.fromEntries(alive(S).map(n => [n.tag, n.treasury]));
-  // starting armies: ~60% of force limit, plus starting treasury scaled to income
+  // starting armies: the EU4 1444 sizes (regiments of 1,000) for the major realms, else ~60% of force limit
+  const ARMY_1444 = { FRA: 22, ENG: 18, SCO: 8, CAS: 18, POR: 10, ARA: 14, NAP: 8, HAB: 14, BOH: 10, HUN: 20, POL: 16, LIT: 16, MOS: 14, NOV: 10, TUR: 30, BYZ: 4, VEN: 6, GEN: 4, MLO: 10, DAN: 8, SWE: 8, NOR: 4, BUR: 14, MAM: 22, TIM: 20, QAR: 14, AKK: 10, MNG: 60, KOR: 12, VIJ: 22, BAH: 18, DLH: 12, JNP: 14, GUJ: 12, ETH: 14, MAL: 14, TEU: 8, LVO: 5, BRA: 6, SAX: 6, BAV: 5, PAL: 5, PAP: 5, FLO: 5, SAV: 6, GRA: 7, MOR: 7, TUN: 7, TLE: 5, CRI: 8, GOL: 12, KAZ: 9, OIR: 14, JAP: 8 };
   for (const n of alive(S)) {
     n.manpower = n.maxManpower * 0.8; n.treasury = Math.round(50 + (n.income.gross || 0) * 12);
-    const regs = Math.max(2, Math.round((6 + n.dev / 10) * 0.6));
+    const regs = ARMY_1444[n.tag] ?? Math.max(2, Math.round(forceLimit(S, n) * 0.6));
     const cav = n.techGroup === 'nomadic' ? 0.5 : ['north_american', 'mesoamerican', 'andean'].includes(n.techGroup) ? 0 : 0.2;
     newArmy(S, n.tag, n.capital, Array.from({ length: regs }, (_, i) => ({ type: i < regs * cav ? 'cav' : 'inf', str: 1000, morale: 3 })));
   }
@@ -116,7 +119,7 @@ export function tick(S) {
   if (S.date.d === 1) {
     economyMonth(S); militaryMonth(S); diplomacyMonth(S); missionsMonth(S); eventsMonth(S); rulersMonth(S); religionMonth(S);
     for (const n of alive(S)) { SC.estatesMonth(S, n); SC.missionaryMonth(S, n); SC.diplomacyExtrasMonth(S, n); }
-    RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S); RL.rebelsMonth(S); RL.shogunMonth(S); RL.doomMonth(S); DC.decisionsMonth(S); NV.navyMonth(S); LG.lateMonth(S); ST.staticsMonth(S); DLC.dlcMonth(S); annexMonth(S); diplomatsMonth(S); buildingsMonth(S); ranksMonth(S); graceMonth(S);
+    RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S); RL.rebelsMonth(S); RL.shogunMonth(S); RL.doomMonth(S); DC.decisionsMonth(S); NV.navyMonth(S); LG.lateMonth(S); ST.staticsMonth(S); DLC.dlcMonth(S); annexMonth(S); diplomatsMonth(S); buildingsMonth(S); ranksMonth(S); graceMonth(S); GV.governmentMonth(S);
     if (S.date.m % 6 === 1) for (const n of alive(S)) SC.refreshIdeaMods(S, n);
     if (S.date.m === 1) { ideasYear(S); STATES.statesYear(S); SC.generalsYear(S); diplomacyYear(S); rankGreatPowers(S); pickRivals(S); historyYear(S); spawnsYear(S); heirsYear(S); LG.lateYear(S); ST.staticsYear(S); DLC.dlcYear(S); }
   }
@@ -138,7 +141,7 @@ export const act = {
   declareWar(S, tag) { if (RL.hreForbidsWar(S, S.player, tag)) return 'The Perpetual Public Peace forbids war between princes of the Empire'; if (RL.shogunForbidsWar(S, S.player, tag)) return 'The Shogun is strong: daimyos may not fight each other while his authority is 60 or more'; if (hasTruce(S, S.player, tag)) return 'We have a truce with them'; if (atWarWith(S, S.player, tag)) return 'Already at war'; declareWar(S, S.player, tag); return null; },
   ally(S, tag) { const n = S.nations[S.player]; if (n.allies.includes(tag)) { breakAlliance(S, S.player, tag); return null; } if (!aiAcceptsAlliance(S, S.player, tag)) return `${S.nations[tag].name} refuses.`; makeAlliance(S, S.player, tag); return null; },
   rival(S, tag) { const n = S.nations[S.player]; if (n.rivals.includes(tag)) n.rivals = n.rivals.filter(t => t !== tag); else { if (n.rivals.length >= 3) return 'Max 3 rivals'; n.rivals.push(tag); } return null; },
-  fabricate(S, pid) { const n = S.nations[S.player], p = S.provinces[pid]; if (!p.own || p.own === n.tag || p.claims.includes(n.tag)) return 'Not possible'; if (!p.adj.some(j => S.provinces[j].own === n.tag)) return 'Must border us'; if (n.pts.dip < 50) return 'Need 50 DIP'; if (n.dipTasks?.some(t => t.kind === 'claim' && t.target === pid)) return 'A diplomat is already working on it'; { const e = sendDiplomat(S, n, 'claim', pid, 12 * Math.max(0.25, 1 + mod(n, 'fabricateTime'))); if (e) return e; } n.pts.dip -= 50; log(S, `A diplomat is fabricating a claim on ${p.name} (${Math.round(12 * Math.max(0.25, 1 + mod(n, 'fabricateTime')))} months).`, n.tag); return null; },
+  fabricate(S, pid) { const n = S.nations[S.player], p = S.provinces[pid]; if (!p.own || p.own === n.tag || p.claims.includes(n.tag)) return 'Not possible'; { const e = claimReach(S, n, p); if (e) return e; } if (n.pts.dip < 50) return 'Need 50 DIP'; if (n.dipTasks?.some(t => t.kind === 'claim' && t.target === pid)) return 'A diplomat is already working on it'; { const e = sendDiplomat(S, n, 'claim', pid, 12 * Math.max(0.25, 1 + mod(n, 'fabricateTime'))); if (e) return e; } n.pts.dip -= 50; log(S, `A diplomat is fabricating a claim on ${p.name} (${Math.round(12 * Math.max(0.25, 1 + mod(n, 'fabricateTime')))} months).`, n.tag); return null; },
   colonize(S, pid) { const n = S.nations[S.player], p = S.provinces[pid]; if (p.own) return 'Already owned'; if (colonistsOf(S, n) - coloniesActive(S, n.tag) <= 0) return 'No free colonist'; if (!p.adj.some(j => S.provinces[j].own === n.tag) && !provsOf(S, n.tag).some(id => S.provinces[id].coast && Math.hypot(S.provinces[id].ll[0] - p.ll[0], S.provinces[id].ll[1] - p.ll[1]) < 12 + n.tech.dip)) return 'Out of range'; return startColony(S, n, pid) ? null : 'Cannot colonize'; },
   completeMission(S, id) { const n = S.nations[S.player], m = treeOf(n).find(x => x.id === id); if (!m || !n.mOpen.includes(id) || !goalMet(S, n, m)) return 'Not yet'; completeMission(S, n, m); return null; },
   // peace: player is leader of a side
@@ -208,7 +211,11 @@ export const act = {
   celestial: S => DLC.passCelestial(S, S.nations[S.player]),
   bull: (S, id) => DLC.issueBull(S, S.nations[S.player], id),
   defender: S => ST.becomeDefender(S, S.nations[S.player]),
-  parliament: (S, id) => ST.passIssue(S, S.nations[S.player], id),
+  parliament: (S, id) => GV.startDebate(S, S.nations[S.player], id),
+  bribe: (S, k) => GV.bribe(S, S.nations[S.player], k),
+  seat: (S, pid) => GV.toggleSeat(S, S.nations[S.player], pid),
+  govType: (S, id) => GV.changeGovType(S, S.nations[S.player], id),
+  govForm: (S, to) => GV.changeGovForm(S, S.nations[S.player], to),
   militarize: S => ST.militarize(S, S.nations[S.player]),
   papal: (S, id) => RL.papalBuff(S, S.nations[S.player], id),
   repayLoan: S => { const n = S.nations[S.player], l = n.loans[0]; if (!l) return 'No loans'; if (n.treasury < l.amt) return `Needs ${l.amt} ducats`; n.treasury -= l.amt; n.loans.shift(); return null; },

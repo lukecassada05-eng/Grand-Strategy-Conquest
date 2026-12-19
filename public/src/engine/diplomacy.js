@@ -247,14 +247,15 @@ export function diplomacyYear(S) {
       if (t.tag === S.player || members.includes(S.player)) S.popups.push({ type: 'info', title: 'Coalition', text: `A coalition has formed against ${t.name}: ${members.map(m => S.nations[m].name).join(', ')}.` });
     }
   }
-  // subjects: unions integrate after 50 years, vassals are annexed after 20 if same religion (AI overlords)
+  // subjects: the AI annexes them over time (see below)
   for (const n of alive(S)) {
     if (!n.subjectOf) continue; n.subjectSince = (n.subjectSince || 0) + 1;
     const o = S.nations[n.subjectOf]; if (!o?.alive) { n.subjectOf = null; continue; }
     if (o.tag === S.player || n.tag === S.player) continue;
     if (['tributary', 'march'].includes(n.subjectType)) continue;
-    const limit = n.subjectType === 'union' ? 100 : 30;
-    if (n.subjectSince >= limit && o.rel === n.rel && !atWar(S, o.tag) && freeDiplomats(o) > 0 && (o.annexes?.length || 0) < 2 && o.pts.dip > 100) startAnnex(S, o, n.tag);
+    // AI overlords want their subjects: vassals and appanages after 10 years, personal unions after 50 (EU4 rules)
+    const limit = n.subjectType === 'union' ? 50 : 10;
+    if (n.subjectSince >= limit && !atWar(S, o.tag) && freeDiplomats(o) > 0 && o.pts.dip > 60 && !o.annexes?.some(a => a.tag === n.tag)) startAnnex(S, o, n.tag);
   }
 }
 
@@ -328,14 +329,16 @@ export const freeDiplomats = n => maxDiplomats(n) - dipBusy(n);
 export function sendDiplomat(S, n, kind, target, months) { n.dipTasks ||= []; if (freeDiplomats(n) <= 0) return `All ${maxDiplomats(n)} diplomats are busy`; n.dipTasks.push({ kind, target, until: S.day + Math.round(months * 30.4) }); return null; }
 // diplomatic relations: alliances, royal marriages, guarantees, vassals and marches. Base 4.
 export const relationsLimit = (n, S) => 4 + Math.round(mod(n, 'diploRelations')) + (nobleDiplomacy(n) && (!S || subjectCount(S, n) >= 2) ? 2 : 0);
-// Nobility privilege 'Noble Diplomatic Corps': +2 diplomatic relations while we have 2 or more subjects
-export const nobleDiplomacy = n => !!n.estates?.nobility?.priv?.includes('noble_diplomacy');
+// Nobility privilege 'Strong Duchies': +2 diplomatic relations while we have 2 or more subjects
+export const nobleDiplomacy = n => !!n.estates?.nobility?.priv?.includes('strong_duchies');
 export const subjectCount = (S, n) => alive(S).filter(m => m.subjectOf === n.tag).length;
 export function relationsUsed(S, n) { let k = (n.allies?.length || 0) + (n.marriages?.length || 0) + (n.guarantees?.length || 0); for (const m of alive(S)) if (m.subjectOf === n.tag && ['vassal', 'march'].includes(m.subjectType) && !m.imperialVassal) k++; return k; }
 export function diplomatsMonth(S) {
   for (const n of alive(S)) {
     if (n.dipTasks?.length) n.dipTasks = n.dipTasks.filter(t => { if (S.day < t.until) return true;
-      if (t.kind === 'claim') { const p = S.provinces[t.target]; if (p?.own && p.own !== n.tag && !p.claims.includes(n.tag)) { p.claims.push(n.tag); if (n.tag === S.player) log(S, `Our diplomat has fabricated a claim on ${p.name}.`, n.tag); } }
+      if (t.kind === 'claim') { const p = S.provinces[t.target]; if (p?.own && p.own !== n.tag && !p.claims.includes(n.tag)) { p.claims.push(n.tag); if (n.tag === S.player) log(S, `Our diplomat has fabricated a claim on ${p.name}.`, n.tag);
+        // the forgery may be found out (less likely with a good spy network): the owner is outraged
+        const O = S.nations[p.own]; if (O && S.rng() < Math.max(0.02, 0.15 * (1 - mod(n, 'spyNetwork')) * (1 + mod(O, 'spyDetection')))) { O.ae ||= {}; O.ae[n.tag] = (O.ae[n.tag] || 0) + 10; n.prestige -= 5; log(S, `${O.name} has discovered that ${n.name} forged a claim on ${p.name}.`, n.tag, n.tag === S.player || O.tag === S.player); } } }
       return false; });
     // each relation over the limit costs 1 diplomatic power a month
     const over = relationsUsed(S, n) - relationsLimit(n, S); if (over > 0) n.pts.dip = Math.max(0, n.pts.dip - over);
@@ -385,3 +388,12 @@ export function demandUnlawful(S, emp, pid) {
   if (!p.claims.includes(emp.tag)) p.claims.push(emp.tag); O.ae[emp.tag] = (O.ae[emp.tag] || 0); log(S, `${O.name} refuses to return ${p.name}. The Emperor now holds a claim on it.`, emp.tag, true); return null;
 }
 export function graceMonth(S) { for (const n of alive(S)) if (n.grace) for (const k in n.grace) { n.grace[k] -= 1; if (n.grace[k] <= 0) delete n.grace[k]; } }
+
+// where a claim can be fabricated (EU4): a province bordering us or one of our subjects, or a coastal province
+// within 600 km of our own coast
+export function claimReach(S, n, p) {
+  const ours = t => t === n.tag || S.nations[t]?.subjectOf === n.tag;
+  if (p.adj.some(j => ours(S.provinces[j]?.own))) return null;
+  if (p.coast) { for (const q of S.provinces) if (q?.own === n.tag && q.coast && Math.hypot((q.ll[0] - p.ll[0]) * Math.cos(p.ll[1] * Math.PI / 180), q.ll[1] - p.ll[1]) * 111 < 600) return null; }
+  return 'Must border us or a subject, or be a coastal province within 600 km of our coast';
+}
