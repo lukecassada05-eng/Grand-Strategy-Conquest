@@ -59,6 +59,8 @@ straight from disk won't work, because browsers block `fetch()` on `file://`.
 | **1444 subjects** | Every union and subject listed in `reference/eu4_1444_vassals_and_pus.Rmd`: the Kalmar Union, the Burgundian Low Countries and Nevers, Aragon–Naples, Provence–Lorraine, the French appanages (which may fight each other), Muscovy's principalities, Mazovia, the Silesian duchies, the Isles, Athens, the Timurid, Qara Qoyunlu, Mamluk, Moroccan, Oirat, Ayutthayan, Delhi, Bahmani and Vijayanagara subjects, and Ming's tributaries (they pay tribute, fight their own wars and cannot be annexed). Early events: the Throne of Delhi, Moldavia's choice to become a march, the Crown of Naples, the death of Shah Rukh and Swedish discontent. |
 | **Engine rules** | Following `reference/eu4_engine_internals_1444.Rmd`: monthly power 3 + ruler + advisor + national focus (+2/−1/−1, 25-year cooldown), capped at 999 (+100 per 10% institution penalty); technology 600 base, +10% per year ahead of time, −5% per level behind the best neighbour (max −75%), +1% per year per unembraced institution (max +50% each); cores 10 admin per development (discount capped at −80%), 36 months (at least 6); annexation 8 diplomatic per development; truces 5 years + 0.1 per warscore taken; battles worth at most 40% warscore and the war goal 25%, five years of full occupation wins the war; combat width 20 → 40; unit costs 10/25/30 and upkeep 0.2/0.5/0.6; forts cost 1–4 ducats a month by level (capital walls free); sieges at least 3 days a phase; interest never below 1%; development cost +3% per point above 10, accelerating; forced march from admin tech 15; Castile–Granada truce until 1448. |
 | **Expansion features** | From `reference/eu4_all_other_dlcs.Rmd` and `eu4_winds_of_change_dlc.Rmd`: trade companies, provoking revolts, concentrating development, razing for hordes, Celestial reforms, Golden Bulls, Heathen Royal Marriage for Trebizond, Tonalli (Aztecs), Divine Authority (Inca), Arabic Trade Influence (Hormuz, Oman), the Council of Ten (Venice), the Glorious Revolution (Netherlands), Soyurghal and Mongol Brother Realm subjects, the Sunset Invasion, Sunrise Invasion, Roman Ambition and Dismantle the HRE casus belli, Austria-Hungary, Greater Moravia, the Ayyubid Empire and the Mughal Divine Faith, and mission trees for Hormuz, Oman, Hisn Kayfa, Trebizond, Theodoro, the Mayan states and the steppe hordes. |
+| **1444 diplomacy** | Starting alliances (the Auld Alliance, France–Castile, England–Portugal, the two Orders, Venice–Florence, Milan–Aragon, Venice–Albania and more), royal marriages, guarantees of independence, historical rivals (England–France, Castile–Granada, Poland–Teutonic Order, Muscovy–Lithuania, Ottomans–Hungary, Bahmanis–Vijayanagar…) and historic friends, all in `public/src/data/diplomacy1444.js`. |
+| **Estates by realm** | Christian realms have Clergy, Nobility and Burghers; Muslim realms Ulema and Dhimmi; Hindu realms Brahmins, Rajputs and Vaishyas; steppe hordes Tribes; Poland, Lithuania and Russia Cossacks; the Emperor of China Eunuchs; Japan Samurai; republics Patricians. |
 | **Controls** | Select one of your armies (or fleets), press **Move…** in the bar at the bottom (or the **M** key) and click where it should go. With the "next click moves it" box ticked (the default on a Mac), selecting the army is enough: the next click is its destination. Right-click still works. If the move is impossible — no military access, an enemy fort's zone of control, no transports, a blockade, the sea or wasteland — a red note says why. |
 | **Map look** | Classic 2D strategy-map style: political colours lit by real relief, painted terrain mode, shallow coastal water, rivers and lakes, heavy country borders with an inner shadow, nation names curved along each realm, province names when zoomed in, hover tooltips. |
 | **Interface** | Draggable event letters that list exactly what each choice does, an alerts column (mission ready, tech affordable, idle colonist, debt, unrest, wars), and a visual mission tree. |
@@ -68,6 +70,48 @@ straight from disk won't work, because browsers block `fetch()` on `file://`.
 | **AI** | Every non-player nation runs a monthly strategic layer and a tactical army layer. Mission trees and "historical momentum" pull it towards a plausible history (Constantinople, the Reconquista, Spain, Russia, the Safavids, colonisation of the Americas…). |
 | **Great Powers** | Top 8 by score, with intervention in wars, a "dominant power" opinion penalty and coalition pressure on the leader. |
 | **Events** | Popup events with choices (dozens of flavour events), world-news pop-ups for the great moments (new popes and emperors, the Burgundian Inheritance, the Iberian Wedding, new nations), fixed historical events (the Jagiellon Election — union with Lithuania or a strong local king; the Surrender of Maine — refusing starts a war with a claim to the French crown; the Burgundian Inheritance with four outcomes; the Hungarian Succession of 1457 — stay under Austria or crown Corvinus; George of Poděbrady; the Castilian Civil War and the Wars of the Roses as pretender disasters that end at stability +1 with the rebels gone; the Prussian Confederation; the Religious Leagues whose war settles the Empire's faith; the Unguarded Nomadic Frontier draining Ming's mandate; trade booms in spices, silk, gems and the triangle trade; the Dutch Revolt, which can break out from 1560 once the Reformation has spread if the Low Countries' ruler is not Protestant and rules from outside them; the Surrender of Maine, the Sale of the Neumark, the Wittelsbach inheritance claims, Kalmar Union, Skanderbeg, the Fall of Constantinople, the end of the Hundred Years' War, the Peace of Lodi, the Ōnin War, the Stand on the Ugra, Wars of the Roses, Isabella & Ferdinand, the Burgundian Inheritance, Columbus, Tordesillas, da Gama, Mohács, the Council of Trent, the Peace of Augsburg, Westphalia, the Reformation, Spain, Russia, Qing, Prussia, Great Britain, the Revolution) and historical spawns (Kazakhs, Safavids, Mughals, Dutch Revolt). |
+
+### Armies, supply and peace
+- **Supply limit** is 4 + 0.35 × development per province, scaled by terrain, ×1.25 in friendly land, plus military tech and modifiers. Stacks above it suffer attrition (up to 5% a month).
+- **AI stacks stay within supply.** It splits oversized armies, recruits into a new army when the old one is full, and only merges idle stacks that fit. It spreads its sieges and garrisons across provinces, and it falls back on its other stacks to fight together when outnumbered.
+- **Ticking warscore** goes up to ±25. Holding the enemy war leader's capital gives +1 a month. Each enemy fort of level 2 or higher that you hold gives +0.25 a month. With nothing held, it drifts back toward zero.
+- **Capital penalty:** a realm whose capital is not occupied is 30% less willing to give up land, unless warscore is 80 or more.
+- **Annexing subjects takes time.** It costs 8 diplomatic power per development, paid month by month over half a month per development (6–60 months). It pauses in months you lack the power, you can only annex one subject at a time, and you can stop it. Renovatio Imperii makes the princes annexable instead of absorbing them at once.
+- **Great Power score** is a realm's own score plus half its subjects' scores.
+
+### Court, diplomats and the Empire
+- **Dynasties and heirs:** every monarch belongs to a house (Valois, Habsburg, Trastámara, Jagiellon, Osmanoğlu and others, as of 1444), and many start with their real heir.
+  - Heirs are born, grow up and can die young. An heir under 15 rules under a regency council.
+  - A monarch who dies without an heir opens a succession crisis. A realm tied by royal marriage (twice as likely if it shares the house) may take the throne in a personal union, and the other claimants get a casus belli and may go to war over it.
+  - The **Succession** button lists every heirless throne with its claimants. The **Dynasty** map mode colours realms by ruling house.
+- **Government rank:** Duchy, Kingdom or Empire, as of 1444.
+  - Duchies have 2 diplomats, Kingdoms 3 and Empires 4. Empire rank gives +400 governing capacity.
+  - The Holy Roman Emperor holds Empire rank while he wears the crown, and falls back to his own rank if he loses it.
+  - Princes of the Empire cannot rise above Duchy unless they are electors.
+  - Raising the rank costs: Kingdom 100 development, 25 prestige and 400 ducats; Empire 300 development, 50 prestige and 1,000 ducats.
+- **Diplomats:** improving relations (6 months), fabricating a claim (12 months) and each annexation keep one busy, so you can annex several subjects at once, one diplomat each.
+- **Diplomatic relations:** the limit is 4. Alliances, royal marriages, guarantees, vassals and marches count toward it. Each relation over the limit costs 1 diplomatic power a month.
+  - The Nobility privilege **Noble Diplomatic Corps** adds +2 while you have 2 or more subjects.
+- **Merchants:** there are 2 merchants, plus more from ideas (Trade +3, Expansion +1, Plutocratic +1), policies (Mercantile Empire and Naval Supremacy, +1 each), the Colonialism and Global Trade institutions (+1 each) and missions.
+- **Holy Roman Emperor bonuses** (reference):
+  - For each member state: +2% tax, +500 manpower and +0.5 land force limit.
+  - For each free city: +0.005 imperial authority a month, +1% tax and +250 manpower.
+  - +10% spy network construction, +1 diplomatic reputation, yearly prestige.
+  - In elections, the sitting Emperor gets +1 vote score per point of imperial authority.
+  - **Defend the Empire:** when a foreign power attacks a prince, the Emperor is called in. Answering gives +50 opinion with every prince and +100 with the electors.
+  - **Bestow Imperial Grace:** +50 opinion for 1 imperial authority.
+  - **Demand Unlawful Territory:** a much weaker foreign realm returns imperial land; one that refuses gives the Emperor a claim on it.
+- **Construction takes time:** 12 months for most buildings and 60 for manufactories and furnaces, scaled by construction time modifiers. A province builds one thing at a time. Cancelling refunds half the cost.
+- **Imperial reforms are hard to pass.** Imperial authority grows about 1–1.5 a year in a calm Empire. Each reform costs 50, then 5 more per reform passed, and the next reform must wait 10 years after the last.
+  - A majority of electors must back it. An elector backs it if it is the Emperor, his subject, ally or in-law, or likes him (opinion 50+).
+  - The AI Emperor sends diplomats to court the electors.
+- **Idea groups** follow `reference/eu4_ideas.Rmd` idea by idea, with the EU4 modifier for each.
+  - New modifiers in effect:
+    - Technology: per-category tech cost.
+    - Diplomacy: diplomats, diplomatic relations, claim fabrication time.
+    - Economy and religion: construction time, prestige decay, tolerance of heretics and heathens, religious unity.
+    - Military: monthly war exhaustion, % land force limit, leader fire/shock/maneuver/siege, attrition for enemies, morale recovery, mercenary maintenance, yearly army tradition.
+  - Modifiers for systems the game doesn't have yet are shown in the tooltips but do nothing for now: spies, corruption, sailors, autonomy, envoys, building slots, culture promotion.
 
 ## Project layout
 
