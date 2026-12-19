@@ -113,6 +113,58 @@ straight from disk won't work, because browsers block `fetch()` on `file://`.
     - Military: monthly war exhaustion, % land force limit, leader fire/shock/maneuver/siege, attrition for enemies, morale recovery, mercenary maintenance, yearly army tradition.
   - Modifiers for systems the game doesn't have yet are shown in the tooltips but do nothing for now: spies, corruption, sailors, autonomy, envoys, building slots, culture promotion.
 
+### Succession, subjects, armies and straits
+- **Succession:** heirs are born at about 20% a year. A monarch who dies heirless is usually followed by a new native house (70%), sometimes a cousin. Only about 1 time in 10 does a married realm inherit in a personal union. A new house is independent of any other realm.
+- **AI annexes its subjects:** vassals and appanages after 10 years, personal unions after 50 (marches and tributaries excepted), each over time with a diplomat.
+- **Burgundian inheritance:** Burgundy first absorbs its own personal unions (Brabant, Flanders, Holland...), Nevers goes to France, and then Burgundy itself passes into a personal union under the heir.
+- **England's** first mission, *Levy the Troops*, gives a casus belli for a personal union over Scotland. Scotland starts with *Clan Feuds* for 30 years: −25% manpower, −10% tax, −10% morale, −4 force limit.
+- **Armies and navies at EU4 scale:**
+  - Major realms start with their 1444 armies (France 22 regiments, England 18, Ottomans 30, Ming 60...) and navies (Venice 28 ships, Ottomans 34, England 19...).
+  - Land force limit is 5 + development/12. Naval force limit is 6 + coastal development/11.
+- **Straits:** armies cross a strait (Dover–Calais, the Bosporus, Messina...) on foot only if no stronger hostile fleet holds its sea zone, as in EU4. Elsewhere water needs transports, and no stronger hostile fleet may be on the route.
+- **More decisions:**
+  - Bavaria and Pomerania can now be formed: they now require the real cities, where before they required impossible regions.
+  - New decisions to form Ireland, Greece, Westphalia, Hanover, the Rhineland, Swabia, Silesia, Livonia, Arabia, Rûm and Egypt.
+- **Estate privileges** (up to 4 per estate), all from EU4:
+  - Clergy: Clergy Land Rights, Exemption from Taxation, Religious Diplomats, Inwards Perfection, Indebted to the Church (5 loans at 1%) and Supremacy over the Crown.
+  - Nobility: Exemption from Taxation, Strong Duchies, Noble Cavalry Supremacy and Supremacy over the Crown.
+  - Burghers: Burgher Land Rights, Statutes of the Merchants, Merchant Navy, Monopolies on Glass and Paper and Supremacy over the Crown.
+  - Supremacy over the Crown needs the estate at 60 influence.
+
+### Estates, advisors and random events (reference/eu4_estates_privileges_and_advisors.Rmd, eu4_random_fireable_events.Rmd)
+- **Estate privileges** follow the reference, up to 5 per estate.
+  - Clergy: Religious State (+1 ADM), Clerical Ministers, Clerical Oversight, Clerical Advisory Council, Religious Diplomats (+1 diplomatic reputation, +25 opinion from realms of our faith), Enforced Interfaith Dialogue, One Faith, One Culture, Monastic Breweries (lump sum, +1 mercantilism), Expansionist Zealotry, Establish Religious Orders (Catholic), Grant New World Charters, Inwards Perfection (East Asian faiths).
+  - Nobility: Primacy of the Nobility (+1 MIL), Increased Levies (up to +50% manpower with noble land), Aristocratic Counselors, Right of Counsel, Strong Duchies (+2 diplomatic relations with 2+ subjects, −10% liberty desire), Supremacy over the Crown (+10 loyalty and influence for every estate), Nobility Integration Policy, Command of the Military, Junker Primacy (Brandenburg or Prussia), Grant Generalship.
+  - Burghers: Land of Commerce (+1 DIP), Patronage of the Arts, Commercial Advisory Board, Free Enterprise, Indebted to the Burghers, Exclusive Trade Rights, Control over Monetary Policy, Private Trade Fleets, Burgher Bookkeeping, Promote Mercantilist Trade, Grant Trade Company Rights, Encouraged Development.
+  - Special estates and their privileges: Dhimmi, Cossacks, Tribes, Eunuchs, and new ones for Janissaries (Ottomans), Qizilbash (Persia), Ghilman (Mamluks, Qara and Aq Qoyunlu, Timurids), and Jains and Marathas (Hindu India).
+- **Advisors:** each seat (administrative, diplomatic, military) has a type from the reference's 21, chosen in the Court tab, plus its level (1–3) for monarch power.
+  - Examples: Treasurer +10% tax, Statesman +1 diplomatic reputation, Army Reformer +10% morale, Commandant +5% discipline, Trader +10% trade efficiency.
+  - Advisor-cost privileges discount their category. The AI picks types that suit it.
+- **Random events:**
+  - **Bi-yearly pulse:** every 2 years a realm may draw one event from the reference pool, by weight. Bad: Comet Sighted, Peasant Unrest, Corrupt Officials, Plague, Border Friction, Nobles Demand Recompense, Crops Fail, Scandal at the Court, Hunting Accident. Good: Radical Reforms (Trader plus Master of Mint), Excellent Minister, Good Harvest, Prospering Times, Rush of Merchants, Diplomatic Coup, Military Reform, Saint Performs a Miracle, Gifts from Loyal Subjects. The pool also holds an event for each advisor and estate demands.
+  - **Five-year idea group pulse:** good and bad events for the idea groups you have taken.
+  - **Overextension above 100%:** Separatist Sentiment (+15 unrest in provinces that fades), Merchants Suffer, Discontent, Officers Deserting.
+  - **Ruler and heir:** The Heir Falls Ill, A Talented and Ambitious Daughter, Lux Stella (Alexander, Caesar or Johan), The Beloved Heir Dies, Dynastic Dispute.
+
+### Governments, Parliament, claims, trade and institutions
+- **Government reforms** (Court tab) within each form of government. Changing the reform costs 100 administrative power, once every 20 years.
+  - Monarchy: Feudal Monarchy, Autocracy, English Monarchy (England and Britain, with a Parliament), Constitutional Monarchy (administrative technology 20, Parliament), Prussian Monarchy (Prussia), Tsardom (Russia), Mughal Diwan.
+  - Republic: Oligarchic, Merchant (Venice, Genoa, the Hansa...), Noble, Dutch, Constitutional (Parliament).
+  - Theocracy: Theocratic Government, Monastic Order (Teutonic and Livonian Orders, Knights), Papal Government.
+  - Tribal: Steppe Horde, Tribal Federation, Native Council.
+  - Changing the form of government itself (monarchy and republic, or tribal to monarchy) costs 200 administrative power and 1 stability.
+  - Republics hold elections every 4 years, and the best of three candidates wins.
+- **Parliament** (reference Part VII):
+  - Give seats to cored provinces (3 + 1 per 8 provinces, at most 20). Each seat gives +10% local tax, production and manpower.
+  - Every 5–10 years Parliament sits. Put an issue forward and win support to 50% by bribing the members with ducats, manpower, monarch power, prestige, army tradition or noble loyalty, each worth +12%.
+  - A failed or skipped session costs 20 prestige.
+  - Acts last 10 years: Charting of the Colonies, Integration Act, Letters of Marque, Conscription Act, Expand the Bureaucracy, Navigation Act.
+- **Fabricating claims:** possible on a province bordering us or a subject, or a coastal province within 600 km of our coast. It takes a diplomat for 12 months. About 15% of forgeries are discovered (fewer with a good spy network), which angers the owner and costs 5 prestige.
+- **Dropdowns:** click Diplomats or Merchants in the top bar to see what each one is doing, and recall them from there.
+- **Trade:** as in EU4, the English Channel, Genoa and Venice are the three end nodes. Ragusa now flows to Venice and Genoa.
+- **Institutions:** as in EU4, you can embrace an institution for ducats once it is present in 10% of your development, and the cost falls as it spreads. It is taken up for free at 100%. The AI embraces when it can afford to.
+- **Straits:** the Dover–Calais crossing is gone. Armies need ships to cross the Channel.
+
 ## Project layout
 
 ```
