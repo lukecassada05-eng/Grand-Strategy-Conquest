@@ -25,7 +25,7 @@ export function resolveCities(S) {
   const out = {}, land = S.provinces.filter(p => p && p.k === 'l');
   for (const [name, lon, lat] of CITIES) {
     const d = p => Math.hypot((p.ll[0] - lon) * Math.cos(lat * Math.PI / 180), p.ll[1] - lat);
-    const named = land.filter(p => norm(p.name) === norm(name) && d(p) < 1.5).sort((a, b) => d(a) - d(b))[0];
+    const named = land.filter(p => norm(p.name) === norm(name) && d(p) < 3.5).sort((a, b) => d(a) - d(b))[0];
     out[name] = (named || land.reduce((b, p) => (d(p) < d(b) ? p : b), land[0])).id;
   }
   return out;
