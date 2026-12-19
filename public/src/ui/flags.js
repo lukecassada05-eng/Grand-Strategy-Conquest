@@ -5,7 +5,7 @@ const FLAGS = {
   ENG: [['field', '#fff'], ['cross', '#c8102e']],
   SCO: [['field', '#0065bd'], ['saltire', '#fff']],
   FRA: [['field', '#1f3fa8'], ['fleur', '#f3d36b', 3]],
-  CAS: [['quarterly', '#b71c1c', '#f2f2f2'], ['tower', '#f3d36b', 0], ['lion', '#7a2a8f', 1]],
+  CAS: [['quarterly', '#b71c1c', '#f2f2f2'], ['tower', '#f3d36b', 0], ['tower', '#f3d36b', 1], ['lion', '#7a2a8f', 4], ['lion', '#7a2a8f', 5]],
   ARA: [['pales', '#f3c731', '#c8102e', 9]],
   POR: [['field', '#f4f4f4'], ['shield', '#1f4fa8'], ['bezants', '#fff']],
   HAB: [['fess3', '#c8102e', '#fff', '#c8102e']],
@@ -15,7 +15,7 @@ const FLAGS = {
   LIT: [['field', '#a52a2a'], ['rider', '#fff']],
   MOS: [['field', '#c8102e'], ['rider', '#fff']],
   NOV: [['field', '#f2f2f2'], ['bear', '#2b2b2b']],
-  TUR: [['field', '#c8102e'], ['crescent', '#fff']],
+  TUR: [['field', '#c8102e'], ['crescent', '#fff'], ['star_r', '#fff']],
   BYZ: [['field', '#7a1f8a'], ['eagle2', '#f3d36b']],
   MAM: [['field', '#f3d36b'], ['crescent', '#2b2b2b']],
   VEN: [['field', '#b71c1c'], ['lion', '#f3d36b']],
@@ -85,7 +85,11 @@ const METALS = ['#f3d36b', '#f2f2f2'];
 function generated(n) {
   const h = hash(n.tag), base = toHex(n.color || '#888'), metal = lum(base) > 150 ? '#222222' : METALS[h % 2], alt = toHex(`hsl(${(h >> 5) % 360},55%,${lum(base) > 150 ? 32 : 70}%)`);
   const div = ['field', 'fess2', 'pale2', 'chief', 'bend', 'cross', 'saltire', 'quarterly', 'border', 'canton', 'pales3', 'fess3'][h % 12];
-  const ch = ['star', 'circle', 'crescent', 'lozenge', 'cross_small', 'tower', 'lion', 'eagle', 'sun', 'tamga', null, null][(h >> 4) % 12];
+  const g = n.techGroup || '', r = n.rel || '';
+  const pool = ['sunni', 'shiite', 'ibadi'].includes(r) ? ['crescent', 'crescent', 'star', null] : ['nomadic'].includes(g) || r === 'tengri' ? ['tamga', 'sun', 'crescent', null]
+    : ['chinese'].includes(g) || ['confucian', 'buddhist', 'shinto', 'mahayana', 'theravada'].includes(r) ? ['circle', 'sun', null, null] : ['indian'].includes(g) || r === 'hindu' ? ['sun', 'circle', 'lozenge', null]
+    : ['north_american', 'mesoamerican', 'andean', 'sub_saharan'].includes(g) ? ['sun', 'lozenge', 'circle', null] : ['lion', 'eagle', 'cross_small', 'star', 'tower', null];
+  const ch = pool[(h >> 4) % pool.length];
   const spec = [];
   if (div === 'field') spec.push(['field', base]);
   else if (div === 'fess2') spec.push(['fess2', base, metal]);
@@ -95,25 +99,27 @@ function generated(n) {
   else if (div === 'pales3') spec.push(['pales3', base, metal, base]);
   else if (div === 'fess3') spec.push(['fess3', base, metal, alt]);
   else spec.push(['field', base], [div, div === 'border' || div === 'canton' ? alt : metal]);
-  if (ch && !['quarterly', 'cross', 'saltire'].includes(div)) spec.push([ch, ['fess2', 'pale2', 'fess3', 'pales3'].includes(div) ? (div === 'pales3' ? base : '#ffffff') : metal]);
+  if (ch && !['quarterly', 'cross', 'saltire', 'bend'].includes(div)) spec.push([ch, ['fess2', 'pale2', 'fess3', 'pales3'].includes(div) ? (div === 'pales3' ? base : '#ffffff') : metal]);
   return spec;
 }
 // simplified charges: shapes only, readable at 30×20
 const C = { cx: W / 2, cy: H / 2 };
 function charge(kind, col, col2, q) {
-  const [x, y, s] = q === 0 ? [W / 4, H / 4, 0.5] : q === 1 ? [3 * W / 4, 3 * H / 4, 0.5] : q === 3 ? [W / 2, H / 2, 0.85] : [C.cx, C.cy, 1];
+  const [x, y, s] = q === 0 ? [W / 4, H / 4, 0.5] : q === 1 ? [3 * W / 4, 3 * H / 4, 0.5] : q === 4 ? [3 * W / 4, H / 4, 0.5] : q === 5 ? [W / 4, 3 * H / 4, 0.5] : q === 3 ? [W / 2, H / 2, 0.85] : [C.cx, C.cy, 1];
   const t = `transform="translate(${x} ${y}) scale(${s})"`;
   switch (kind) {
     case 'star': return `<path ${t} fill="${col}" d="M0-6 1.8-1.9 6.3-1.9 2.6 0.8 4 5.2 0-2.4-4 5.2-2.6 0.8-6.3-1.9-1.8-1.9z"/>`;
+    case 'star_r': return `<path transform="translate(${x + 4.2} ${y}) scale(0.38) rotate(-18)" fill="${col}" d="M0-6 1.8-1.9 6.3-1.9 2.6 0.8 4 5.2 0-2.4-4 5.2-2.6 0.8-6.3-1.9-1.8-1.9z"/>`;
     case 'circle': return `<circle ${t} r="5" fill="${col}"/>`;
     case 'sun': return `<g ${t} fill="${col}"><circle r="3.6"/>${[0, 45, 90, 135, 180, 225, 270, 315].map(a => `<rect x="-0.6" y="-7" width="1.2" height="3" transform="rotate(${a})"/>`).join('')}</g>`;
-    case 'crescent': return `<path ${t} fill="${col}" d="M1.5-6a6 6 0 1 0 0 12a4.8 4.8 0 1 1 0-12z"/>`;
+    case 'crescent': return `<path transform="translate(${x - 1.2 * s} ${y}) scale(${s})" fill="${col}" d="M0-6a6 6 0 1 0 0 12a7.6 7.6 0 0 1 0-12z"/>`;
     case 'lozenge': return `<path ${t} fill="${col}" d="M0-6 4 0 0 6-4 0z"/>`;
     case 'cross_small': return `<path ${t} fill="${col}" d="M-1.3-6h2.6v4.7h4.7v2.6h-4.7v4.7h-2.6v-4.7h-4.7v-2.6h4.7z"/>`;
     case 'tower': return `<path ${t} fill="${col}" d="M-4 6v-8h-1v-3h2v1.5h1.4v-1.5h3.2v1.5h1.4v-1.5h2v3h-1v8z"/>`;
-    case 'lion': case 'bear': case 'boar': case 'sheep': return `<path ${t} fill="${col}" d="M-5 5l1.5-4-1-3 2.5-2 1 1.5h3l1.5-2.5 1.5 1-1 3 1.5 3 1 3h-2l-1-2.5h-3l-1 2.5z"/>`;
-    case 'eagle': case 'eagle2': return `<path ${t} fill="${col}" d="M0-5.5l1.2 1.5 4.8-2-1.5 4 2 .5-3 2 .5 2.5-2.5-1L0 6l-1.5-4-2.5 1 .5-2.5-3-2 2-.5-1.5-4 4.8 2z"/>`;
-    case 'rider': return `<path ${t} fill="${col}" d="M-6 5l2-4 4-1 1-4 2 1-1 3 4 1 1 4h-1.5l-1-2.5h-5.5l-1.5 2.5z"/>`;
+    case 'lion': case 'bear': case 'boar': return `<path ${t} fill="${col}" d="M-2-6.5L0-6l1 1.5-.5 1.5 2 1.5 1 2 1.5-2 1-2 .8.5-1 2.5-1.3 2v2l1 2 1 1H4l-1-2-1.5-.5-1 2.5H-1l.5-2.5-1-2-1-1.5-2 1-.5-.7 2-1.3-1.5-1-.5-1h2l-.5-1.5h-1.5l1-1.5z"/>`;
+    case 'sheep': return `<g ${t} fill="${col}"><ellipse cx="0.6" cy="0" rx="4.6" ry="3"/><ellipse cx="-4.6" cy="-2" rx="1.8" ry="1.3"/><rect x="-3" y="2" width="1.1" height="3.6"/><rect x="-0.6" y="2" width="1.1" height="3.6"/><rect x="2" y="2" width="1.1" height="3.6"/><rect x="3.8" y="1.6" width="1.1" height="4"/></g>`;
+    case 'eagle': case 'eagle2': return `<path ${t} fill="${col}" d="M0-6.5c.9 0 1.5.6 1.4 1.5l.6.5 1.1-1.4.9.6 1.1-1.3.9.8.9-.9.6.7-.3 3.1-1.3 1.3-1.9.3-1.3.7.7 1.4 1.5.6-1.1.8-1.3-.5-.3 1.3.7 1.5-1.6-.4L0 6.5l-.6-1.5-1.6.4.7-1.5-.3-1.3-1.3.5-1.1-.8 1.5-.6.7-1.4-1.3-.7-1.9-.3L-6.5-2l-.3-3.1.6-.7.9.9.9-.8 1.1 1.3.9-.6L-1.3-4.5l.6-.5C-.8-5.9-.9-6.5 0-6.5z"/>`;
+    case 'rider': return `<path ${t} fill="${col}" d="M-7 5.5l1.2-3 .5-2.4 2.6-1.4 2.4-.1.8-1.8-.4-1.6 1-1.2 1 .5-.1 1.4 1.6.3L5-6.6l.9.4-1.8 2.9.6.5 2.2-.4.8 1-1.9 1.2.2 2.9 1 3.6H5.6L4.8 2.3H1.1L.3 5.5h-1.4l.5-3.1-1.6-.2-1.7 3.3z"/>`;
     case 'dragon': return `<path ${t} fill="none" stroke="${col}" stroke-width="1.6" d="M-7 3c3-6 5 4 8-2s4 2 6-3"/>`;
     case 'fleur': return (q === 3 ? [[-7, -3], [7, -3], [0, 4]] : [[0, 0]]).map(([dx, dy]) => `<path transform="translate(${C.cx + dx} ${C.cy + dy}) scale(${q === 3 ? 0.5 : 0.9})" fill="${col}" d="M0-7c2 2 2 4 0 7c-2-3-2-5 0-7zM0 0c3-3 6-2 5 1-1 2-3 1-3 0M0 0c-3-3-6-2-5 1 1 2 3 1 3 0M-4 1h8v1.6h-8zM-1 2h2v4h-2z"/>`).join('');
     case 'keys': return `<g ${t} stroke="${col}" stroke-width="1.4" fill="none"><path d="M-5-5 5 5M5-5-5 5"/><circle cx="-5" cy="5" r="1.3"/><circle cx="5" cy="5" r="1.3"/></g>`;
@@ -143,7 +149,7 @@ function layer([kind, a, b, c]) {
     case 'fess7': return a.map((col, k) => `<rect y="${k * H / 7}" width="${W}" height="${H / 7 + 0.2}" fill="${col}"/>`).join('');
     case 'bars': return `<rect width="${W}" height="${H}" fill="${a}"/>` + Array.from({ length: c }, (_, k) => k % 2 ? `<rect y="${k * H / c}" width="${W}" height="${H / c}" fill="${b}"/>` : '').join('');
     case 'pales': return `<rect width="${W}" height="${H}" fill="${a}"/>` + Array.from({ length: c }, (_, k) => k % 2 ? `<rect x="${k * W / c}" width="${W / c}" height="${H}" fill="${b}"/>` : '').join('');
-    case 'bends': return `<rect width="${W}" height="${H}" fill="${a}"/>` + Array.from({ length: c }, (_, k) => k % 2 ? `<path fill="${b}" d="M${k * 10 - 20} 0h5l20 ${H}h-5z"/>` : '').join('');
+    case 'bends': { const st = (W + H) / c; return `<rect width="${W}" height="${H}" fill="${a}"/>` + Array.from({ length: c }, (_, k) => k % 2 ? `<path fill="${b}" d="M${-H + k * st} 0h${st}l${H} ${H}h${-st}z"/>` : '').join(''); }
     case 'chief': return `<rect width="${W}" height="${H / 3}" fill="${a}"/>`;
     case 'bend': return `<path stroke="${a}" stroke-width="4" d="M0 0L${W} ${H}"/>`;
     case 'quarterly': return `<rect width="${W}" height="${H}" fill="${a}"/><rect x="${W / 2}" width="${W / 2}" height="${H / 2}" fill="${b}"/><rect y="${H / 2}" width="${W / 2}" height="${H / 2}" fill="${b}"/>`;
@@ -151,7 +157,7 @@ function layer([kind, a, b, c]) {
     case 'canton': return `<rect width="${W / 2.2}" height="${H / 2}" fill="${a}"/>`;
     case 'lozenges': { let s = `<rect width="${W}" height="${H}" fill="${a}"/>`; for (let y = -1; y < 5; y++) for (let x = -1; x < 7; x++) if ((x + y) % 2 === 0) s += `<path fill="${b}" d="M${x * 5 + 2.5} ${y * 5}l2.5 2.5-2.5 2.5-2.5-2.5z" transform="translate(0 ${(x % 2) * 2.5})"/>`; return s; }
     case 'shield': return `<path fill="${a}" d="M10 4h10v7c0 4-5 6-5 6s-5-2-5-6z"/>`;
-    default: return charge(kind, a, b, c);
+    default: return typeof b === 'number' ? charge(kind, a, null, b) : charge(kind, a, b, c);
   }
 }
 const cache = new Map();

@@ -73,6 +73,8 @@ export class MapView {
     switch (this.mode) {
       case 'terrain': return null;
       case 'religion': return RELIGION[p.r] || [128, 128, 128];
+      case 'dynasty': { const o = S.nations[p.own]; const d = o?.ruler?.dynasty; if (!o) return null; if (!d) return [118, 112, 104];
+        const hh = [...d].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 17); return parseColor(`hsl(${hh % 360},${45 + hh % 20}%,${42 + (hh >> 8) % 18}%)`); }
       case 'development': { const d = Math.min(1, devOf(p) / 40); return [70 + 170 * d, 90 + 120 * d * d, 60 + 10 * d]; }
       case 'trade': { const h = (p.node * 47) % 360; return parseColor(`hsl(${h},38%,${46 + (p.node % 3) * 8}%)`); }
       case 'goods': { const h = [...(p.g || 'x')].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % 360; return parseColor(`hsl(${h},42%,52%)`); }
