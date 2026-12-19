@@ -363,3 +363,9 @@ tr.click:hover td { background: rgba(184,145,63,.16); }
 @media (max-width: 900px) { #alerts { top: 118px; } }
 .pill.ok { background: #2f5a2a; color: #d9f2c9; } .pill.bad { background: #5a2a24; color: #f2cfc9; }
 .stats { gap: 4px; } .stat { padding: 3px 7px; } .stat small { font-size: 10.5px; }
+.stat.drop { cursor: pointer; } .stat.drop:hover { border-color: var(--gilt-hi); }
+.dropdown { position: fixed; z-index: 60; min-width: 300px; max-width: 420px; padding: 10px 12px; background: var(--panel-bg); border: 2px solid var(--ink); box-shadow: var(--frame); border-radius: 3px; font-size: 13px; }
+.dropdown h4 { margin: 0 0 6px; color: var(--gilt-hi); }
+.dropdown .row { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; align-items: center; }
+.dropdown { z-index: 400; }
+#top .stats { gap: 3px; overflow: hidden; } #top .stat { padding: 3px 6px; } #top .stat small { font-size: 10px; } #top .stat b { font-size: 13px; }
