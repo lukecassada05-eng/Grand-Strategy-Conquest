@@ -4,7 +4,7 @@ export const CONFIG = {
   endYear: 1821,
 
   economy: {
-    taxPerDev: 0.75,            // ducats / year per point of tax dev (EU4-like baseline)
+    taxPerDev: 1.0,             // ducats / year per point of base tax (EU4 1.37)
     goodsPerProdDev: 0.2,      // goods produced / year per point of production dev
     nonCoreAutonomy: 0.75,     // share of income lost from non-cored provinces
     coreYears: 3,

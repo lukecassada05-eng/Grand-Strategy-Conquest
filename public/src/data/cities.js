@@ -62,11 +62,17 @@ export const CITIES = [
   ['Aswan', 32.9, 24.09],
 ];
 const norm = s => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// the EU4 1444 province names for cities listed above under another name
+const EU4_NAME = { Munich: 'München', Nuremberg: 'Nürnberg', Cologne: 'Köln', Oxfordshire: 'Oxford', Wessex: 'Hampshire', Seville: 'Sevilla', 'Orléans': 'Orleanais',
+  Champagne: 'Reims', Dijon: 'Dijonnais', Luxembourg: 'Luxemburg', Holland: 'Amsterdam', Florence: 'Firenze', Savoy: 'Chambery', Warsaw: 'Warszawa', Copenhagen: 'Sjælland',
+  Oslo: 'Akershus', 'Skåne': 'Lund', Moscow: 'Moskva', Vienna: 'Wien', Xian: "Xi'an", Bengal: 'Bengal Delta', Dublin: 'Leinster', Galway: 'Connaught', Armagh: 'Tyrone',
+  Thessaloniki: 'Thessaly', Ioannina: 'Epirus', Oppeln: 'Opole', Sanaa: "Sana'a", Bursa: 'Hüdavendigar', Agra: 'Central Doab' };
 export function resolveCities(S) {
   const out = {}, land = S.provinces.filter(p => p && p.k === 'l');
   for (const [name, lon, lat] of CITIES) {
     const d = p => Math.hypot((p.ll[0] - lon) * Math.cos(lat * Math.PI / 180), p.ll[1] - lat);
-    const named = land.filter(p => norm(p.name) === norm(name) && d(p) < 3.5).sort((a, b) => d(a) - d(b))[0];
+    const want = S.eu4 && EU4_NAME[name] ? [name, EU4_NAME[name]] : [name];
+    const named = land.filter(p => want.some(w => norm(p.name) === norm(w)) && d(p) < (S.eu4 ? 8 : 3.5)).sort((a, b) => d(a) - d(b))[0];
     out[name] = (named || land.reduce((b, p) => (d(p) < d(b) ? p : b), land[0])).id;
   }
   return out;

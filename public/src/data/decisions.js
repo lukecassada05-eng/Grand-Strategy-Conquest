@@ -277,3 +277,31 @@ const REQ = {
   byzantium: [notFormed('byzantium'), notSubject, cities(['Constantinople', 'Edirne', 'Thessaly', 'Morea', 'Achaea'])],
 };
 for (const d of DECISIONS) if (REQ[d.id]) d.req = REQ[d.id];
+
+// ---------- formable nations from the EU4 decision list (data/decisions_1444.js) ----------
+// Owned only when the map is built from the EU4 data (the province ids refer to that map).
+import { EU4_FORMABLES, EU4_FORM_WHO } from './decisions_1444.js';
+// decisions the game already had: the EU4 list names who else may take them (tags, primary cultures, capital region)
+for (const w of EU4_FORM_WHO) {
+  const key = { 'Great Britain': 'britain', 'Rûm': 'rum' }[w.becomes] || w.becomes.toLowerCase().replace(/[ -]/g, '_');
+  const d = DECISIONS.find(x => x.id === key); if (!d) continue;
+  const orig = d.who;
+  d.who = (S, n) => orig(S, n) || (S.eu4 && !n.subjectOf && n.name !== w.becomes && ((w.tags.length && w.tags.includes(n.tag)) || (w.cultures.length && w.cultures.includes(n.culture)) || (w.capRegion.length && w.capRegion.some(r => (S.areas['r:' + r] || []).includes(n.capital)))));
+}
+const nameTaken = (S, nm) => Object.values(S.nations).some(x => x.alive && x.name === nm);
+for (const f of EU4_FORMABLES) {
+  if (DECISIONS.some(d => d.id === f.id)) continue;
+  const ownT = f.core ? 'Own and core' : 'Own';
+  DECISIONS.push({ id: f.id, name: f.name, ai: 0.2, eu4: true,
+    text: `Proclaim ${f.becomes} once its heartland is ours.`,
+    who: (S, n) => S.eu4 && !S.flags['formed_' + f.id] && n.name !== f.becomes &&
+      ((f.tags.length && f.tags.includes(n.tag)) || (f.cultures.length && f.cultures.includes(n.culture)) || (f.capRegion.length && f.capRegion.some(r => (S.areas['r:' + r] || []).includes(n.capital)))),
+    req: [notFormed(f.id), [`${f.becomes} does not exist`, (S, n) => !nameTaken(S, f.becomes) || n.name === f.becomes],
+      ...(f.independent ? [notSubject] : []), ...(f.peace ? [atPeace] : []), ...(f.adm ? [admTech(f.adm)] : []),
+      [`${ownT} ${f.own.length} provinces of its heartland`, (S, n) => f.own.every(id => S.provinces[id]?.own === n.tag && (!f.core || S.provinces[id].cores.includes(n.tag)))]],
+    fx: form(f.id, f.becomes, null, (S, n, E) => {
+      if (f.prestige > 25) E.prestige(n, f.prestige - 25);
+      if (f.rank) n.govRank = Math.max(n.govRank || 1, f.rank);
+      for (const a of f.claims) for (const id of S.areas[a] || []) { const p = S.provinces[id]; if (p.own && p.own !== n.tag && !p.claims.includes(n.tag)) p.claims.push(n.tag); }
+    }) });
+}
