@@ -3,11 +3,11 @@ import { createState } from './engine/state.js';
 import { initGame, tick, act, serialize, deserialize, coreCost } from './engine/sim.js';
 import { devOf, provsOf, atWarWith, warsOf, opinion, alive, mod } from './engine/core.js';
 import { techCost, devCost, BUILDINGS, buildingCost, canBuild, forceLimit, regimentsOf, colonistsOf, coloniesActive, advisorPrice, buildMonths } from './engine/economy.js';
-import { warScore, buildDemand, casusBelli, hasTruce, peaceOptions, peaceAcceptance, aePreview, claimReach, annexPlan, maxDiplomats, dipBusy, relationsUsed, relationsLimit } from './engine/diplomacy.js';
+import { warScore, buildDemand, casusBelli, hasTruce, peaceOptions, peaceAcceptance, aePreview, claimReach, connectedDeal, separateWillingness, annexPlan, maxDiplomats, dipBusy, relationsUsed, relationsLimit } from './engine/diplomacy.js';
 import { menOf, unitStats, supplyLimit, fortLevel } from './engine/military.js';
 import { SHIPS, fleetsOf, shipCount, navalForceLimit, navalUpkeep, transportCap } from './engine/navy.js';
 import { tradeView, maxMerchants, instPresence, embraceCost, INSTITUTIONS, loanRate } from './engine/economy.js';
-import { treeOf, goalMet, goalChecks, rewardLines } from './engine/missions.js';
+import { treeOf, goalMet, goalChecks, rewardLines, condProvinces } from './engine/missions.js';
 import { fmtDate } from './engine/util.js';
 import { MapView } from './ui/map.js';
 import { CONFIG } from './data/config.js';
@@ -60,7 +60,7 @@ async function boot() {
   $('#treeBody').addEventListener('click', e => { // clicking a conquest mission shows its target on the map
     const md = e.target.closest('.medal'); if (!md || e.target.closest('button')) return;
     const m = treeOf(S.nations[S.player]).find(x => x.id === md.dataset.mid); const a = m?.goal.own?.[0] || m?.goal.colonies?.area;
-    const id = a && S.areas[a]?.[0]; if (id) { map.centerOn(id); selectProvince(id); }
+    const id = (a && S.areas[a]?.[0]) || (m?.goal.c && condProvinces(S, m.goal.c)[0]); if (id) { map.centerOn(id); selectProvince(id); }
   });
   $('#alerts').onclick = e => { const b = e.target.closest('[data-go]'); if (!b) return; const [kind, arg] = b.dataset.go.split(':'); if (kind === 'tab') openTab(arg); if (kind === 'tree') openTree(); if (kind === 'decisions') { $('#decisions').hidden = false; renderDecisions(true); } if (kind === 'world') { $('#world').hidden = false; renderWorld(true); } if (kind === 'goto') { map.centerOn(+arg); selectProvince(+arg); } };
   requestAnimationFrame(loop);
@@ -295,7 +295,9 @@ function onPanelClick(e) {
     case 'pMode': peace.mode = A[0]; peace.sel.clear(); renderPeace(); return;
     case 'pSend': { const w = S.wars.find(x => x.id === peace.war); if (!w) { $('#peace').hidden = true; return; }
       const provs = [...peace.sel].filter(k => k.startsWith('p:')).map(k => +k.slice(2)), items = [...peace.sel].filter(k => k.startsWith('i:')).map(k => k.slice(2));
-      err = act.peaceDeal(S, peace.war, provs, items, peace.mode === 'concede'); if (!err) { $('#peace').hidden = true; peace.sel.clear(); } break; }
+      err = act.peaceDeal(S, peace.war, provs, items, peace.mode === 'concede', peace.target); if (!err) { $('#peace').hidden = true; peace.sel.clear(); } break; }
+    case 'pTarget': peace.target = A[0]; peace.sel.clear(); if (peace.mode === 'concede' && A[0] !== peace.target) peace.mode = 'demand'; renderPeace(); return;
+    case 'pWhite': err = act.peaceDeal(S, peace.war, [], [], peace.mode === 'concede', peace.target); if (!err) { $('#peace').hidden = true; peace.sel.clear(); } break;
     case 'sacrifice': err = act.sacrifice(S); break;
     case 'repayLoan': err = act.repayLoan(S); break;
     case 'embrace': err = act.embrace(S, A[0]); break;
@@ -439,6 +441,14 @@ const ICONS = {
   castle: '<path d="M3 21V9h2V6h2v3h2V6h2v3h2V6h2v3h2V6h2v3h2v12h-7v-5a2 2 0 0 0-4 0v5z"/>',
 };
 function iconFor(g) {
+  if (g.c) { const k = g.c.map(c => c[0] === 'any' ? c[1][0]?.[0] : c[0]);
+    if (k.some(x => ['own', 'ownAll', 'ownN', 'gone', 'subject', 'homeRegion', 'homeArea'].includes(x))) return k.includes('subject') ? 'scroll' : 'sword';
+    if (k.some(x => ['ships', 'nfl'].includes(x))) return 'ship';
+    if (k.some(x => ['allies', 'ally', 'subjects', 'marriages', 'opinion'].includes(x))) return 'scroll';
+    if (k.some(x => ['army', 'fl', 'cav', 'art', 'armyTradition'].includes(x))) return 'shield';
+    if (k.some(x => ['treasury', 'income', 'noLoans', 'buildings', 'bldN', 'tradeShare'].includes(x))) return 'coins';
+    if (k.some(x => ['dev', 'devGrowth', 'provDev', 'provBase', 'provinces'].includes(x))) return 'castle';
+    return 'crown'; }
   if (g.colonies) return 'ship';
   if (g.own || g.gone) return 'sword';
   if (g.allied || g.subjects) return 'scroll';
@@ -452,7 +462,7 @@ function openTree() { $('#tree').hidden = false; renderTree(true); }
 function renderTree(force) {
   const me = S.nations[S.player]; if (!me || $('#tree').hidden) return;
   const tree = treeOf(me), byId = Object.fromEntries(tree.map(m => [m.id, m])), row = {};
-  const r = m => row[m.id] ??= m.req.length ? 1 + Math.max(...m.req.map(x => r(byId[x]))) : 0;
+  const r = m => row[m.id] ??= m.row ? m.row - 1 : m.req.length ? 1 + Math.max(...m.req.map(x => r(byId[x]) ?? 0)) : 0; // EU4 trees carry their own row
   tree.forEach(r);
   // stack missions that share a column and row
   const used = {}; for (const m of [...tree].sort((a, b) => row[a.id] - row[b.id])) { let y = row[m.id]; while (used[m.col + ':' + y]) y++; used[m.col + ':' + y] = 1; row[m.id] = y; }
@@ -673,9 +683,8 @@ function renderTab() {
       for (const w of wars) {
         const side = w.att.includes(S.player) ? 'att' : 'def', ws = warScore(S, w) * (side === 'att' ? 1 : -1), leader = (side === 'att' ? w.att[0] : w.def[0]) === S.player;
         h += `<div class="mission"><b>${esc(w.name)}</b><p>Us: ${(side === 'att' ? w.att : w.def).map(x => S.nations[x]?.name).join(', ')}<br>Them: ${(side === 'att' ? w.def : w.att).map(x => S.nations[x]?.name).join(', ')}</p>${row('Warscore', `<b style="color:${ws >= 0 ? 'var(--ok)' : 'var(--war)'}">${ws.toFixed(0)}%</b>`)}`;
-        if (leader) {
-          h += `<div class="btns"><button class="primary" data-act="peaceWin:${w.id}">Negotiate peace</button><button data-act="white:${w.id}">Offer white peace</button></div>`;
-        } else h += '<p class="note">Only the war leader can negotiate peace.</p>';
+        if (leader) h += `<div class="btns"><button class="primary" data-act="peaceWin:${w.id}">Negotiate peace</button><button data-act="white:${w.id}">Offer white peace</button></div>`;
+        else h += `<div class="btns"><button class="primary" data-act="peaceWin:${w.id}" title="A separate peace with the enemy leader: concessions or a white peace take us out of the war">Negotiate a separate peace</button></div>`;
         h += '</div>';
       }
       h += '</div>';
@@ -712,6 +721,7 @@ function renderTab() {
 }
 function describeGoal(g) {
   const out = [];
+  if (g.c) return goalChecks(S, S.nations[S.player], { goal: g }).map(c => c.text).join('; ');
   if (g.own) out.push(`Own ${Math.round((g.pct ?? 0.8) * 100)}% of ${g.own.map(a => a.replace('_', ' ')).join(' and ')}`);
   if (g.dev) out.push(`Reach ${g.dev} development`);
   if (g.army) out.push(`Have ${g.army} regiments`);
@@ -823,22 +833,31 @@ function renderOutliner() {
 }
 
 // ---------------- peace negotiations (EU4-style) ----------------
-const peace = { war: null, mode: 'demand', sel: new Set() };
-function openPeace(warId) { peace.war = warId; peace.sel.clear(); const w = S.wars.find(x => x.id === warId); const side = w.att[0] === S.player ? 'att' : 'def'; peace.mode = warScore(S, w) * (side === 'att' ? 1 : -1) < -10 ? 'concede' : 'demand'; $('#peace').hidden = false; renderPeace(); }
+const peace = { war: null, mode: 'demand', sel: new Set(), target: null };
+function openPeace(warId, target) { peace.war = warId; peace.sel.clear(); const w = S.wars.find(x => x.id === warId); const side = w.att.includes(S.player) ? 'att' : 'def', leader = (side === 'att' ? w.att[0] : w.def[0]) === S.player; peace.target = target || (side === 'att' ? w.def[0] : w.att[0]); peace.mode = !leader ? 'concede' : warScore(S, w) * (side === 'att' ? 1 : -1) < -10 && peace.target === (side === 'att' ? w.def[0] : w.att[0]) ? 'concede' : 'demand'; $('#peace').hidden = false; renderPeace(); }
 function renderPeace() {
   const el = $('#peaceBody'), w = S.wars.find(x => x.id === peace.war); if (!w) { $('#peace').hidden = true; return; }
-  const my = w.att[0] === S.player ? 'att' : 'def', winSide = peace.mode === 'concede' ? (my === 'att' ? 'def' : 'att') : my;
-  const o = peaceOptions(S, w, winSide), ws = warScore(S, w) * (my === 'att' ? 1 : -1);
+  const my = w.att.includes(S.player) ? 'att' : 'def', leader = (my === 'att' ? w.att[0] : w.def[0]) === S.player, enemyLeader = my === 'att' ? w.def[0] : w.att[0];
+  if (!(my === 'att' ? w.def : w.att).includes(peace.target)) peace.target = enemyLeader;
+  const separate = !leader || peace.target !== enemyLeader, leaving = leader ? peace.target : S.player;
+  if (!leader && peace.mode === 'demand') peace.mode = 'concede';
+  const winSide = peace.mode === 'concede' ? (my === 'att' ? 'def' : 'att') : my;
+  const o = separate ? peaceOptions(S, w, winSide, [leaving]) : peaceOptions(S, w, winSide), ws = warScore(S, w) * (my === 'att' ? 1 : -1);
   const chosenP = o.provinces.filter(c => peace.sel.has('p:' + c.id)), chosenI = o.items.filter(it => peace.sel.has('i:' + it.type + ':' + (it.tag || 'x')));
   const cost = chosenP.reduce((s, c) => s + c.cost, 0) + chosenI.reduce((s, it) => s + it.cost, 0);
-  const enemy = S.nations[my === 'att' ? w.def[0] : w.att[0]];
+  const enemy = S.nations[separate && leader ? peace.target : enemyLeader];
+  const conn = connectedDeal(S, chosenP);
   let verdict;
-  if (peace.mode === 'concede') { const acc = peaceAcceptance(S, w, winSide, 0); const need = Math.round(Math.min(100, Math.max(0, acc.ws)) * 0.6); verdict = cost >= need ? ['ok', `${enemy.name} will accept`] : ['no', `${enemy.name} wants at least ${need}% (we offer ${cost}%)`]; }
-  else { const acc = peaceAcceptance(S, w, winSide, cost); const capNote = acc.capitalHeld ? '' : ' Their capital is not occupied (−30).'; verdict = cost > 100 ? ['no', 'More than 100% of warscore'] : acc.ok ? ['ok', `${enemy.name} will accept (willing up to ${acc.willing}%)`] : ['no', `${enemy.name} refuses: willing to give ${Math.max(0, acc.willing)}%${capNote}`]; }
+  if (separate) { const wl = separateWillingness(S, w, leaving);
+    if (leader) verdict = conn ? ['no', conn] : (cost <= Math.max(0, wl.willing) || (cost === 0 && wl.willing >= -10)) ? ['ok', `${enemy.name} will accept a separate peace (willing up to ${Math.max(0, wl.willing)}%)`] : ['no', `${enemy.name} refuses: willing to give up to ${Math.max(0, wl.willing)}%${wl.capitalHeld ? '' : ' (its capital is not occupied: −30)'}`];
+    else { const need = Math.max(0, Math.round(wl.willing * 0.6)); verdict = conn ? ['no', conn] : cost >= need ? ['ok', `${enemy.name} will let us leave the war`] : ['no', `${enemy.name} wants at least ${need}% from us to let us leave (we offer ${cost}%)`]; } }
+  else if (peace.mode === 'concede') { const acc = peaceAcceptance(S, w, winSide, 0); const need = Math.round(Math.min(100, Math.max(0, acc.ws)) * 0.6); verdict = conn ? ['no', conn] : cost >= need ? ['ok', `${enemy.name} will accept`] : ['no', `${enemy.name} wants at least ${need}% (we offer ${cost}%)`]; }
+  else { const acc = peaceAcceptance(S, w, winSide, cost); const capNote = acc.capitalHeld ? '' : ' Their capital is not occupied (−30).'; verdict = conn ? ['no', conn] : cost > 100 ? ['no', 'More than 100% of warscore'] : acc.ok ? ['ok', `${enemy.name} will accept (willing up to ${acc.willing}%)`] : ['no', `${enemy.name} refuses: willing to give up to ${acc.willing}%.${capNote}`]; }
   const ae = peace.mode === 'demand' ? aePreview(S, w, winSide, chosenP) : [];
   const byOwner = new Map(); for (const c of o.provinces) { const t = S.provinces[c.id].own; (byOwner.get(t) || byOwner.set(t, []).get(t)).push(c); }
   let h = `<div class="ptop"><div>${flagSVG(S.nations[w.att[0]], 26)} <b>${esc(w.name)}</b> ${flagSVG(S.nations[w.def[0]], 26)}<span class="note"> · reason: ${esc((w.cb || 'none').replace('_', ' '))}</span></div><div class="wsbar"><i style="left:50%;width:${Math.abs(ws) / 2}%;${ws < 0 ? `transform:translateX(-100%)` : ''};background:${ws >= 0 ? 'var(--ok)' : '#c0473a'}"></i><span>Warscore ${ws.toFixed(0)}%</span></div>
-    <div class="btns"><button class="${peace.mode === 'demand' ? 'on' : ''}" data-act="pMode:demand">Demand</button><button class="${peace.mode === 'concede' ? 'on' : ''}" data-act="pMode:concede">Offer concessions</button></div></div>`;
+    <div class="btns">${leader ? `<button class="${peace.mode === 'demand' ? 'on' : ''}" data-act="pMode:demand">Demand</button>` : ''}<button class="${peace.mode === 'concede' ? 'on' : ''}" data-act="pMode:concede">Offer concessions</button></div>
+    <div class="btns"><span class="note">${leader ? 'Negotiate with:' : `We are not the war leader: a separate peace with ${esc(S.nations[enemyLeader].name)} takes us out of the war.`}</span>${leader ? (my === 'att' ? w.def : w.att).map(t => `<button class="${peace.target === t ? 'on' : ''}" data-act="pTarget:${t}" title="${t === enemyLeader ? 'Their war leader: ends the whole war' : 'A separate peace: only this realm leaves the war'}">${flagSVG(S.nations[t], 14)} ${esc(S.nations[t].name)}${t === enemyLeader ? ' (leader)' : ''}</button>`).join('') : ''}</div></div>`;
   h += `<div class="pgrid"><div class="pcol"><h4>${peace.mode === 'demand' ? 'Provinces we can demand' : 'Provinces we can give up'}</h4>`;
   for (const [t, list] of byOwner) h += `<div class="powner">${flagSVG(S.nations[t], 16)} ${esc(S.nations[t]?.name || t)}</div>` + list.sort((a, b) => b.cost - a.cost).map(c => { const p = S.provinces[c.id], on = peace.sel.has('p:' + c.id); return `<label class="pitem ${on ? 'on' : ''}" data-act="pTog:p:${c.id}"><span>${on ? '☑' : '☐'} ${esc(p.name)}${p.ctrl === c.to ? ' <span class="pill">occupied</span>' : ''}${p.cores.includes(c.to) ? ' <span class="pill union">core</span>' : p.claims.includes(c.to) ? ' <span class="pill">claim</span>' : ''}</span><span class="note">${devOf(p)} dev · ${c.cost}%</span></label>`; }).join('');
   if (!o.provinces.length) h += '<p class="note">None: occupy provinces, or hold claims or cores on them.</p>';
@@ -846,6 +865,6 @@ function renderPeace() {
     <h4 style="margin-top:12px">Summary</h4><div class="kv"><span>Cost</span><b class="${cost > 100 ? 'neg' : ''}">${cost}%</b><span>Warscore</span><b>${ws.toFixed(0)}%</b></div>
     <p class="verdict ${verdict[0]}">${verdict[0] === 'ok' ? '✓' : '✗'} ${esc(verdict[1])}</p>
     ${ae.length ? `<h4>Aggressive expansion</h4><table class="tbl">${ae.slice(0, 8).map(([t, v]) => `<tr><td>${flagSVG(S.nations[t], 14)} ${esc(S.nations[t].name)}</td><td>+${v.toFixed(1)}${(S.nations[t].ae[S.player] || 0) + v >= CONFIG.diplomacy.coalitionThreshold ? ' <span class="neg">coalition risk</span>' : ''}</td></tr>`).join('')}</table>` : ''}
-    <div class="btns" style="margin-top:10px"><button class="primary" data-act="pSend" ${cost > 0 && cost <= 100 ? '' : 'disabled'}>${peace.mode === 'demand' ? 'Send demand' : 'Offer terms'}</button><button data-act="white:${w.id}">White peace</button></div></div></div>`;
+    <div class="btns" style="margin-top:10px"><button class="primary" data-act="pSend" ${cost > 0 && cost <= 100 ? '' : 'disabled'}>${peace.mode === 'demand' ? 'Send demand' : 'Offer terms'}</button>${separate ? '<button data-act="pWhite">Separate white peace</button>' : `<button data-act="white:${w.id}">White peace</button>`}</div></div></div>`;
   el.innerHTML = h;
 }
