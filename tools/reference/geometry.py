@@ -11,25 +11,22 @@ from scipy import ndimage as ndi
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REF = os.path.join(ROOT, 'tools', 'reference'); BUILD = os.path.join(ROOT, '.build')
-im = np.array(Image.open(os.path.join(REF, 'provinces.png')).convert('RGB')).astype(np.int16)
-RH, RW = im.shape[:2]
-lum = im.mean(axis=2)
-white = (im[:, :, 0] > 240) & (im[:, :, 1] > 240) & (im[:, :, 2] > 240)
-white[int(RH * 0.94):, int(RW * 0.86):] = True
-interior = (~white) & (lum > 150)
-lab, n = ndi.label(interior, structure=[[0, 1, 0], [1, 1, 1], [0, 1, 0]])
-sizes = np.bincount(lab.ravel()); keep = sizes >= 14; keep[0] = False
-remap = np.zeros(n + 1, np.int32); remap[keep] = np.arange(1, keep.sum() + 1); lab = remap[lab]
+import sys; sys.path.insert(0, REF)
+import labels as LB
+L = LB.load(); RH, RW = L['H'], L['W']
+lab, white = LB.enlarge_islands(L['lab'], L['white'], L['NP'])
 meta = json.load(open(os.path.join(BUILD, 'ref_meta.json'))); waste = set(meta['waste'])
 # border lines and dropped specks on land take the nearest province
-land = ~white
 _, (iy, ix) = ndi.distance_transform_edt(lab == 0, return_indices=True)
-full = np.where(land, lab[iy, ix], 0)
-# target grid
+full = lab[iy, ix]
+# target grid; a target pixel is water when at least 30% of the reference pixels under it are water,
+# so narrow straits (the Sound, the Bosporus, the Strait of Messina) stay open
 W = 4096; H = round(RH * W / RW)
+wf = np.array(Image.fromarray((white * 255).astype(np.uint8)).resize((W, H), Image.BOX)) / 255.0
 ys = ((np.arange(H) + 0.5) * RH / H).astype(int); xs = ((np.arange(W) + 0.5) * RW / W).astype(int)
-ref = full[ys][:, xs].astype(np.int32)
-wl = np.zeros(ref.max() + 1, bool); wl[list(waste)] = True
+ref = np.where(wf < 0.3, full[ys][:, xs], 0).astype(np.int32)
+# land pixels whose sample point fell on a line keep the nearest province (already done by `full`)
+wl = np.zeros(max(ref.max(), L['NP']) + 1, bool); wl[[w for w in waste if w < len(wl)]] = True
 cls = np.where(ref == 0, 0, np.where(wl[ref], 2, 1)).astype(np.uint8)
 # lon/lat of every target pixel from the registration field
 LL = np.load(os.path.join(BUILD, 'ref_lonlat.npy'))           # (2, h, w) at 1/4 resolution of the reference

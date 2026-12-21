@@ -8,17 +8,10 @@ from scipy import ndimage as ndi
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REF = os.path.join(ROOT, 'tools', 'reference'); BUILD = os.path.join(ROOT, '.build')
-# same province labelling as register.py
-im = np.array(Image.open(os.path.join(REF, 'provinces.png')).convert('RGB')).astype(np.int16)
-H, W = im.shape[:2]
-lum = im.mean(axis=2)
-white = (im[:, :, 0] > 240) & (im[:, :, 1] > 240) & (im[:, :, 2] > 240)
-white[int(H * 0.94):, int(W * 0.86):] = True
-interior = (~white) & (lum > 150)
-lab, n = ndi.label(interior, structure=[[0, 1, 0], [1, 1, 1], [0, 1, 0]])
-sizes = np.bincount(lab.ravel()); keep = sizes >= 14; keep[0] = False
-remap = np.zeros(n + 1, np.int32); remap[keep] = np.arange(1, keep.sum() + 1); lab = remap[lab]; NP = int(keep.sum())
-
+# same province labelling as geometry.py (tools/reference/labels.py), tiny islands included
+import sys; sys.path.insert(0, REF)
+import labels as LB
+LBL = LB.load(); H, W = LBL['H'], LBL['W']; lab = LBL['lab']; NP = LBL['NP']
 legend = json.load(open(os.path.join(REF, 'owners_legend.json')))
 cols = np.array([d['rgb'] for d in legend], np.int32)
 own = np.array(Image.open(os.path.join(REF, 'owners.png')).convert('RGB'))[:H].astype(np.int32)
