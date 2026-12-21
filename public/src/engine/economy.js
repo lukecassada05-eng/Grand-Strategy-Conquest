@@ -186,7 +186,7 @@ function nationMonth(S, n) {
     else if (n.tag !== S.player && pr >= 0.1) { const c = embraceCost(S, n, i); if (n.treasury >= c * 1.1 + 20) { n.treasury -= c; n.inst.push(i); } } }
   // vassal tribute
   let tribute = 0;
-  if (n.subjectOf && ['vassal', 'appanage', 'tributary'].includes(n.subjectType)) { tribute = tax * (n.subjectType === 'tributary' ? 0.15 : 0.1); const o = S.nations[n.subjectOf]; if (o) o.treasury += tribute * (1 + mod(o, 'vassalIncome')); }
+  if (n.subjectOf && ['vassal', 'appanage', 'tributary', 'colony'].includes(n.subjectType)) { tribute = (n.subjectType === 'colony' ? tax + prod * 0.5 : tax) * (n.subjectType === 'tributary' ? 0.15 : n.subjectType === 'colony' ? 0.2 : 0.1); const o = S.nations[n.subjectOf]; if (o) o.treasury += tribute * (1 + mod(o, 'vassalIncome')); }
   const trade = (n._trade || 0) * Math.max(0.1, 1 + mod(n, 'tradeEfficiency'));
   const advisors = advisorCost(S, n), army = upkeep(S, n), navy = navalUpkeep(S, n), fortCost = forts * Math.max(0.2, 1 + mod(n, 'fortMaint')), interest = n.loans.reduce((a, l) => a + l.amt * l.rate / 12, 0);
   const court = 1 + n.tech.adm * 0.05; // crown estates & tolls: keeps one-province minors solvent

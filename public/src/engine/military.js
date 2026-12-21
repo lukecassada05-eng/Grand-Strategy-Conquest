@@ -232,6 +232,7 @@ function endBattle(S, b, winner) {
   const startL = winner === 'A' ? b.start.D : b.start.A, startW = winner === 'A' ? b.start.A : b.start.D;
   const wipe = b.day < C.stackwipeDays && wMen >= C.stackwipeRatio * Math.max(lMen, 1);
   const wTag = S.armies[W[0]]?.owner, lTag = S.armies[L[0]]?.owner, p = S.provinces[b.loc];
+  if (S.nations[wTag]) S.nations[wTag].battlesWon = (S.nations[wTag].battlesWon || 0) + 1;
   for (const id of L) {
     const a = S.armies[id]; if (!a) continue; a.battle = null;
     a.regs = a.regs.filter(r => r.str > 50);

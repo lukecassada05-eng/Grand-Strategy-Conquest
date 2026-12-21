@@ -80,7 +80,14 @@ export function declareWar(S, att, def, cb = null) {
   const emp = alive(S).find(n => n.emperor);
   if (emp && B.hre && !A.hre && emp.tag !== att && !w.def.includes(emp.tag) && !w.att.includes(emp.tag)) {
     if (emp.tag === S.player) S.popups.push({ type: 'call', title: 'Defend the Empire', text: `${A.name}, a foreign power, attacks ${B.name}, a prince of the Empire. As Emperor we are called to defend it. Answering wins +50 opinion with every prince and +100 with the electors.`, war: w.id, side: 'def', tag: emp.tag, defendEmpire: true });
-    else if (S.rng() < 0.7) { join('def', emp.tag); defendedEmpire(S, emp); } }
+    else { join('def', emp.tag); defendedEmpire(S, emp); } }
+  // Japan: the Shogun defends its daimyos from attackers outside the shogunate (daimyo feuds are left to the Sengoku)
+  const sg = S.shogun && S.nations[S.shogun.tag];
+  if (sg?.alive && (B.daimyo === sg.tag || B.tag === sg.tag) && A.daimyo !== sg.tag && sg.tag !== att && !w.def.includes(sg.tag) && !w.att.includes(sg.tag)) {
+    if (sg.tag === S.player) S.popups.push({ type: 'call', title: 'Defend the Shogunate', text: `${A.name}, from outside the shogunate, attacks our daimyo ${B.name}. As Shogun we are called to defend it.`, war: w.id, side: 'def', tag: sg.tag, caller: def });
+    else join('def', sg.tag); }
+  // every liege up the chain defends its subjects (personal unions included); tributaries are on their own
+  for (let cur = B, guard = 0; cur.subjectOf && fights(cur.tag) && guard < 4; cur = S.nations[cur.subjectOf], guard++) { if (!S.nations[cur.subjectOf]) break; if (!w.att.includes(cur.subjectOf)) join('def', cur.subjectOf); }
   // great power intervention when a GP attacks a minor
   if (A.rank && A.rank <= 3 && (!B.rank || B.rank > 8)) for (const g of S.gp) { if (g === att || w.def.includes(g) || w.att.includes(g) || g === S.player) continue; const G = S.nations[g]; if (G.rivals.includes(att) && S.rng() < D.gpInterventionChance) { join('def', g); log(S, `${G.name} intervenes as a Great Power against ${A.name}.`, g, true); } }
   // opinion / AE for declaring
@@ -310,7 +317,7 @@ export function diplomacyYear(S) {
     if (!n.subjectOf) continue; n.subjectSince = (n.subjectSince || 0) + 1;
     const o = S.nations[n.subjectOf]; if (!o?.alive) { n.subjectOf = null; continue; }
     if (o.tag === S.player || n.tag === S.player) continue;
-    if (['tributary', 'march'].includes(n.subjectType)) continue;
+    if (['tributary', 'march', 'colony'].includes(n.subjectType)) continue; // colonial nations cannot be annexed
     // AI overlords want their subjects: vassals and appanages after 10 years, personal unions after 50 (EU4 rules)
     const limit = n.subjectType === 'union' ? 50 : 10;
     if (n.subjectSince >= limit && !atWar(S, o.tag) && freeDiplomats(o) > 0 && o.pts.dip > 60 && !o.annexes?.some(a => a.tag === n.tag)) startAnnex(S, o, n.tag);

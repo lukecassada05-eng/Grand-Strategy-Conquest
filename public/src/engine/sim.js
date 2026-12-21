@@ -14,6 +14,7 @@ import * as DLC from './dlc.js';
 import { ALLIANCES_1444, MARRIAGES_1444, GUARANTEES_1444, RIVALS_1444, FRIENDS_1444 } from '../data/diplomacy1444.js';
 import { initStatecraft } from './statecraft.js';
 import { makeNation } from './state.js';
+import { coloniesMonth } from './colonies.js';
 import { claimReach, connectedDeal, separatePeace, separateWillingness, subjectWarsMonth, startAnnex, annexMonth, sendDiplomat, diplomatsMonth, defendedEmpire, bestowGrace, demandUnlawful, graceMonth } from './diplomacy.js';
 import { initRanks, ranksMonth, raiseRank } from './rank.js';
 import { diplomacyMonth, diplomacyYear, declareWar, casusBelli, makePeace, buildDemand, acceptsPeace, aiAcceptsAlliance, makeAlliance, breakAlliance, joinWar, warScore, hasTruce, emperorElection, integrate, peaceOptions, peaceAcceptance, setElectorVote, refuseCall, callToArms } from './diplomacy.js';
@@ -135,6 +136,7 @@ export function tick(S) {
     trustMonth(S);
     for (const n of alive(S)) { const fx = techFx(n); if (Object.keys(fx).length) addMod(S, n, 'Technology', 2, fx); }   // national bonuses of the technology levels reached
     if (S.date.m % 6 === 1) for (const n of alive(S)) SC.refreshIdeaMods(S, n);
+    if (S.date.m % 3 === 1) coloniesMonth(S); // colonial nations: founded at five colonies in a region, then given each new one
     if (S.date.m === 1) { ideasYear(S); STATES.statesYear(S); SC.generalsYear(S); diplomacyYear(S); rankGreatPowers(S); pickRivals(S); historyYear(S); spawnsYear(S); heirsYear(S); LG.lateYear(S); ST.staticsYear(S); DLC.dlcYear(S); }
   }
 }
@@ -269,7 +271,7 @@ export const act = {
   general: (S, armyId) => SC.recruitGeneral(S, S.nations[S.player], S.armies[armyId]),
   mercs(S, pid, count) { const n = S.nations[S.player], p = S.provinces[pid]; if (p.own !== n.tag || p.ctrl !== n.tag) return 'Must be our province'; const c = SC.mercCost(n, count); if (n.treasury < c) return `Need ${c} ducats`; n.treasury -= c; const regs = Array.from({ length: count }, (_, i) => ({ type: i % 4 === 3 ? 'cav' : 'inf', str: 1000, morale: 3, merc: true })); const ex = Object.values(S.armies).find(x => x.owner === n.tag && x.loc === pid && !x.battle); if (ex) ex.regs.push(...regs); else newArmy(S, n.tag, pid, regs); S._agg = null; return null; },
   missionary: (S, pid) => SC.sendMissionary(S, S.nations[S.player], pid),
-  annex(S, tag) { const n = S.nations[S.player], T = S.nations[tag]; if (!T || T.subjectOf !== n.tag) return 'Not our subject'; if (['tributary', 'march'].includes(T.subjectType)) return 'Tributaries and marches cannot be annexed';
+  annex(S, tag) { const n = S.nations[S.player], T = S.nations[tag]; if (!T || T.subjectOf !== n.tag) return 'Not our subject'; if (['tributary', 'march', 'colony'].includes(T.subjectType)) return 'Tributaries and marches cannot be annexed';
     { const yrs = T.subjectType === 'union' ? 50 : 10; if ((T.subjectSince || 0) < yrs) return `They must be our ${T.subjectType === 'union' ? 'union partner' : 'subject'} for ${yrs} years`; } return startAnnex(S, n, tag); },
   cancelAnnex(S, tag) { const n = S.nations[S.player]; if (!n.annexes?.some(a => a.tag === tag)) return 'Not annexing them'; n.annexes = n.annexes.filter(a => a.tag !== tag); return null; },
   raiseRank: S => raiseRank(S, S.nations[S.player]),

@@ -2,7 +2,7 @@
 // the player clicks "Complete" in the mission window.
 import { MISSIONS, GENERIC } from '../data/missions.js';
 import { EU4_TREES, EU4_TREE_OF } from '../data/missions_1444.js';
-import { areaShare, addMod, log, alive, provsOf, devOf, opinion } from './core.js';
+import { areaShare, addMod, log, alive, provsOf, devOf, opinion, mod } from './core.js';
 import { regimentsOf, forceLimit, tradeView } from './economy.js';
 import { navalForceLimit } from './navy.js';
 
@@ -63,6 +63,15 @@ export function condCheck(S, n, c) {
     case 'peace': return { text: 'Not at war', ok: !S.wars.some(w => w.att.includes(n.tag) || w.def.includes(n.tag)) };
     case 'rank': return { text: `Be ${c[1] >= 3 ? 'an Empire' : 'a Kingdom'}`, ok: (n.govRank || 1) >= c[1] };
     case 'gp': return { text: 'Be a Great Power', ok: !!(n.rank && n.rank <= 8) };
+    case 'monthly': { const r = n.ruler || {}, v = 3 + (r[c[1]] || 0) + (n.adv?.[c[1]] || 0) + (mod(n, c[1] + 'Pts') || 0); return { text: `Gain ${c[2]} ${{ adm: 'administrative', dip: 'diplomatic', mil: 'military' }[c[1]]} power a month (now ${Math.round(v)})`, ok: v >= c[2] }; }
+    case 'navyTradition': return { text: `Navy tradition ${c[1]} (now ${Math.round(n.navyTradition || 0)})`, ok: (n.navyTradition || 0) >= c[1] };
+    case 'noHRE': return { text: 'The Holy Roman Empire no longer exists', ok: !S.hre || !alive(S).some(x => x.emperor) };
+    case 'noRebels': { const bad = provsOf(S, n.tag).some(id => (S.provinces[id].ctrl || n.tag).startsWith('REB')); return { text: 'No province held by rebels', ok: !bad }; }
+    case 'cot': { // the game has no centres of trade: a big market town with a marketplace stands in for one
+      const t = provsOf(S, n.tag).some(id => { const p = S.provinces[id]; return devOf(p) >= 10 + 5 * c[1] && (p.bld.marketplace || p.bld.trade_depot || p.bld.stock_exchange); }); return { text: `Own a level ${c[1]} centre of trade (a ${10 + 5 * c[1]}+ development province with a trade building)`, ok: t }; }
+    case 'advisor': { const v = n.adv?.[c[1]] || 0; return { text: `Employ a level ${c[2]} ${{ adm: 'administrative', dip: 'diplomatic', mil: 'military' }[c[1]]} advisor (now ${v})`, ok: v >= c[2] }; }
+    case 'battles': return { text: `Win ${c[1]} battles (now ${n.battlesWon || 0})`, ok: (n.battlesWon || 0) >= c[1] };
+    case 'reforms': { const k = (n.reforms || []).length; return { text: `Have ${c[1]} government reforms (now ${k})`, ok: k >= c[1] }; }
     case 'noLoans': return { text: 'No outstanding loans', ok: n.loans.length === 0 };
     case 'notTribal': return { text: 'Not a tribal government', ok: n.gov !== 'tribal' };
     case 'dof': return { text: 'Be the leading power of our faith (a Great Power)', ok: !!(n.rank && n.rank <= 8) };
