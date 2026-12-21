@@ -349,14 +349,37 @@ def compile_rew(nodes, us_names, scope='us', ids=None):
     def add(k, v): r[k] = r.get(k, 0) + v
     for n in nodes:
         t = n['t']; tl = t.lower().rstrip(':'); kids = n['k']
-        if tl.startswith(('if ', 'else', 'hidden effect', 'otherwise')): continue
-        if tl in US or tl in us_names or tl in ('country gains', 'the country gains'):
+        if tl.startswith(('else', 'hidden effect', 'otherwise')): continue
+        if tl.startswith('if '):   # a conditional reward: the usual branch
+            sub = compile_rew(kids, us_names, scope)
+            for k, v in sub.items(): r[k] = r.get(k, 0) + v if isinstance(v, (int, float)) else (r.get(k, []) + v if isinstance(v, list) else v)
+            m = re.search(r'gains? [\u201c"](.+?)[\u201d"] casus belli (?:on|against) (.+?) for (\d+) years', t, re.I)
+            if not m: continue
+        t = re.sub(r'^(?:the country|our country|country|[A-Z][\w\' -]+?) (gains|gets) ', r'Gains ', t) if re.match(r'^(?:the country|our country|country|[A-Z][\w\' -]+?) (?:gains|gets) [\u201c"]', t) else t
+        tl = t.lower().rstrip(':')
+        m = re.match(r'^(\d+) (administrative|diplomatic|military) power$', tl)
+        if m: add({'administrative': 'adm', 'diplomatic': 'dip', 'military': 'mil'}[m.group(2)], int(m.group(1))); continue
+        m = re.search(r'gains? (\d+) ruler (administrative|diplomatic|military) skill', tl)
+        if m: r.setdefault('ruler', []).append([{'administrative': 0, 'diplomatic': 1, 'military': 2}[m.group(2)], int(m.group(1))]); continue
+        m = re.search(r'gains? [\u201c"](.+?)[\u201d"] casus belli (?:on|against) (.+?) for (\d+) years', t, re.I)
+        if m:
+            tag = NAME2TAG.get(m.group(2).lower())
+            if tag: r.setdefault('cb', []).append([tag, m.group(1), int(m.group(3))])
+            continue
+        m = re.search(r'permanent claims? on (?:the )?(.+?) \((area|region)\)', t, re.I)
+        if m:
+            pool, pre = (AREAS, 'a:') if m.group(2).lower() == 'area' else (REGIONS, 'r:')
+            if m.group(1) in pool: r.setdefault('claims', []).append(pre + m.group(1))
+            continue
+        if t.endswith(':') and (tl in US or tl in us_names or tl in ('country gains', 'the country gains', 'our country gains') or NAME2TAG.get(tl)):
             sub = compile_rew(kids, us_names, 'us')
             for k, v in sub.items(): r[k] = r.get(k, 0) + v if isinstance(v, (int, float)) else (r.get(k, []) + v if isinstance(v, list) else v)
             continue
         m = re.match(r'^province (.+)$', t.rstrip(':'), re.I)
-        if m and pid(t.rstrip(':')) is not None:
-            p = pid(t.rstrip(':'))
+        if tl in ('the capital', 'our capital', 'capital'): m, cap = True, True
+        else: cap = False
+        if m and (cap or pid(t.rstrip(':')) is not None or pid(m.group(1), True) is not None):
+            p = 'cap' if cap else (pid(t.rstrip(':')) or pid(m.group(1), True))
             for k in kids:
                 mm = re.search(r'gains? (\d+) base (tax|production|manpower)', k['t'].lower())
                 if mm: r.setdefault('provDev', []).append([p, ['tax', 'production', 'manpower'].index(mm.group(2)), int(mm.group(1))])
@@ -369,6 +392,20 @@ def compile_rew(nodes, us_names, scope='us', ids=None):
         if m: add('stab', int(m.group(1))); continue
         m = re.search(r'gains? ([\d,]+) ducats', tl)
         if m: add('ducats', int(num(m.group(1)))); continue
+        m = re.search(r'gains? (\d+)% mercantilism', tl)
+        if m: add('merc', int(m.group(1))); continue
+        m = re.search(r'gains? (\d+) (?:convertible )?nav(?:y|al) tradition', tl)
+        if m: add('navyTradition', int(m.group(1))); continue
+        m = re.search(r'gains? (\d+) power projection', tl)
+        if m: add('prestige', int(m.group(1)) // 2); continue
+        m = re.search(r'loses? (\d+) corruption', tl)
+        if m: add('stabCorr', 1); continue
+        m = re.search(r'gains? (\d+) (?:government )?reform progress', tl)
+        if m: add('reformProgress', int(m.group(1))); continue
+        m = re.search(r'gains? (\d+) (?:papal influence|devotion|horde unity|meritocracy|legitimacy|republican tradition)', tl)
+        if m: add('legitimacy', int(m.group(1))); continue
+        m = re.search(r'gets? (?:the )?(?:event )?[\u201c"](.+?)[\u201d"](?: event)?', t, re.I)
+        if m and 'event' in tl: r.setdefault('events', []).append(m.group(1)); continue
         m = re.search(r'gains? (\d+) (?:convertible )?army tradition', tl)
         if m: add('armyTradition', int(m.group(1))); continue
         m = re.search(r'gains? (\d+) years of (?:monthly )?income', tl)
@@ -390,7 +427,7 @@ def compile_rew(nodes, us_names, scope='us', ids=None):
         if re.search(r'claim on every neighbou?ring province', tl): r['nbrProvs'] = 1; continue
         m = re.search(r'permanent claim on (?:province )?(.+\(\d+\))$', t, re.I)
         if m and pid(t) is not None: r.setdefault('claimP', []).append(pid(t)); continue
-        m = re.match(r'^gains? (?:the )?[\u201c"](.+?)[\u201d"] (?:modifier )?for (?:the next )?(\d+) years(?:, giving)?:?$', t, re.I) or re.match(r'^gains? [\u201c"](.+?)[\u201d"] for (the rest of the game)(?:, giving)?:?$', t, re.I)
+        m = re.match(r'^(?:the )?(?:country )?(?:gains?|gets?) (?:the )?[\u201c"](.+?)[\u201d"] (?:modifier )?for (?:the next )?(\d+) years(?:, giving.*)?:?$', t, re.I) or re.match(r'^(?:the )?(?:country )?(?:gains?|gets?) (?:the )?[\u201c"](.+?)[\u201d"] (?:modifier )?for (the rest of the game)(?:, giving.*)?:?$', t, re.I)
         if m:
             fx = fx_lines(kids)
             if fx: r['mod'] = {'name': m.group(1), 'years': 100 if not m.group(2).isdigit() else int(m.group(2)), 'fx': fx}
@@ -420,6 +457,11 @@ for name, rows in M['trees'].items():
     for i, r in enumerate(rows):
         goal = compile_req(tree(r['req']), us)
         rew = compile_rew(tree(r['rew']), us)
+        rew.pop('events', None); rew.pop('stabCorr', None)
+        if not rew:   # rewards the game does not model: monarch power of the mission's kind and some prestige
+            kinds = {c[0] for c in goal}
+            pw = 'mil' if kinds & {'own', 'ownAll', 'ownN', 'gone', 'army', 'fl', 'cav', 'art', 'homeRegion', 'homeArea'} else 'dip' if kinds & {'allies', 'ally', 'subject', 'subjects', 'marriages', 'opinion', 'tradeShare', 'ships', 'nfl'} else 'adm'
+            rew = {pw: 50, 'prestige': 10, 'simple': 1}; stats['rew_fallback'] += 1
         if not goal: stats['empty'] += 1; goal = [['devGrowth', 10 + 10 * (r['row'] or 1)], ['stab', 1]]
         out.append({'id': ids[r['title']], 'title': r['title'], 'col': max(0, (r['col'] or 1) - 1), 'row': r['row'] or 1,
                     'req': [ids[p] for p in r['pre'] if p in ids], 'cond': goal, 'rew': rew})
@@ -450,7 +492,7 @@ js = ('// EU4 mission trees for every 1444 country: titles, layout, and conditio
       'export const EU4_TREE_OF = ' + json.dumps(BYTAG, separators=(',', ':')) + ';\n')
 open(os.path.join(ROOT, 'public/src/data/missions_1444.js'), 'w').write(js)
 n = sum(len(v) for v in TREES.values())
-print('trees', len(TREES), 'missions', n, 'countries with a tree', len(BYTAG), '| conditions parsed', stats['ok'], 'missions with none', stats['empty'], '| size', len(js) // 1024, 'KB')
+print('reward fallback', stats['rew_fallback']); print('trees', len(TREES), 'missions', n, 'countries with a tree', len(BYTAG), '| conditions parsed', stats['ok'], 'missions with none', stats['empty'], '| size', len(js) // 1024, 'KB')
 if os.environ.get('DEBUG'):
     for k, v in unparsed.most_common(60): print(v, k)
 if os.environ.get('EMPTY'):

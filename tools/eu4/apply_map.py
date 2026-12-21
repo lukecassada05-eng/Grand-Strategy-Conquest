@@ -9,7 +9,7 @@ and leftovers are matched the same way among themselves. Matched provinces take 
 development, trade good, trade node, owner, cores, claims, religion, culture, centre of trade and HRE
 status. Run after tools/build-map.mjs: python3 tools/eu4/apply_map.py
 """
-import json, math, os, re, unicodedata, collections
+import json, sys, math, os, re, unicodedata, collections
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
@@ -21,7 +21,8 @@ if W.get('eu4'): W = json.load(open(BASE))
 else: json.dump(W, open(BASE, 'w'), ensure_ascii=False, separators=(',', ':'))
 E = json.load(open(os.path.join(ROOT, 'tools/data/eu4/provinces.json')))
 C = json.load(open(os.path.join(ROOT, 'tools/data/eu4/countries.json')))
-def norm(s): s = unicodedata.normalize('NFKD', s or '').encode('ascii', 'ignore').decode().lower(); return re.sub(r'[^a-z]', '', s)
+TR = str.maketrans({'æ': 'ae', 'Æ': 'Ae', 'ø': 'o', 'Ø': 'O', 'ß': 'ss', 'ð': 'd', 'Ð': 'D', 'þ': 'th', 'Þ': 'Th', 'ł': 'l', 'Ł': 'L', 'đ': 'd', 'Đ': 'D', 'ı': 'i', 'œ': 'oe', 'Œ': 'Oe', "'": '', '’': '', 'ʻ': ''})
+def norm(s): s = unicodedata.normalize('NFKD', (s or '').translate(TR)).encode('ascii', 'ignore').decode().lower(); return re.sub(r'[^a-z]', '', s)
 def km(a, b):
     return math.hypot((a[0] - b[0]) * math.cos(math.radians((a[1] + b[1]) / 2)), a[1] - b[1]) * 111
 
@@ -109,6 +110,7 @@ for p in land:
 src = np.array(src); dsp = np.array(dsp); tree = cKDTree(src)
 print('warp anchors', len(src))
 def warp(x, y):
+    if not os.environ.get('WARP'): return (x, y)  # positions stay real-world; tools/eu4/match.py corrects for the map
     d, i = tree.query((x, y), k=8)
     w = 1 / (np.asarray(d) + 0.3) ** 2
     v = (dsp[i] * w[:, None]).sum(0) / w.sum()
@@ -212,11 +214,30 @@ print('located', len(pos), 'of', len(E), '| by name', named)
 
 # ---------- assignment ----------
 assign = {}  # eu4 id -> our id
+if W.get('refGroups'):
+    # the map was built from tools/eu4/match.py: each map province belongs to a group of reference shapes
+    # holding known EU4 provinces; inside a group that was split, provinces go to parts by geography
+    PC = {int(k): tuple(v) for k, v in json.load(open(os.path.join(ROOT, '.build', 'eu4_posc.json'))).items()}
+    parts = collections.defaultdict(list)
+    for p in land: parts[p['rg']].append(p)
+    for g, ids in enumerate(W['refGroups']):
+        ps = parts.get(g, [])
+        if not ids or not ps: continue
+        if len(ids) == 1 and len(ps) == 1: assign[ids[0]] = ps[0]['id']; continue
+        M = np.array([[km(PC[i], q['ll']) for q in ps] for i in ids])
+        r, c = linear_sum_assignment(M)
+        for i, j in zip(r, c): assign[ids[i]] = ps[j]['id']
+    # provinces whose group could not be split far enough take the nearest map province nobody has
+    freeL = [q for q in land if q['id'] not in set(assign.values())]
+    for e in E:
+        if e['id'] in assign or not freeL: continue
+        q = min(freeL, key=lambda q: km(PC[e['id']], q['ll'])); assign[e['id']] = q['id']; freeL.remove(q)
+    print('assigned by group', len(assign), 'of', len(E))
 oldOwn = {p['id']: ourTag.get(p.get('own')) for p in land}
 LL = np.radians(np.array([p['ll'] for p in land]))
 OLD = np.array([oldOwn.get(p['id']) or '' for p in land])
 def solve(es, ps, P):
-    if not es: return
+    if not es or W.get('refGroups'): return
     idx = np.array([k for k, p in enumerate(land) if p['id'] not in ps])
     q = np.radians(np.array([P[e['id']] for e in es]))
     lon1, lat1 = q[:, 0:1], q[:, 1:2]; lon2, lat2 = LL[idx, 0][None], LL[idx, 1][None]
@@ -248,7 +269,7 @@ land_of = collections.defaultdict(list)
 for i, j in assign.items(): land_of[EI[i]['area']].append(byId[j]['ll'])
 for e in E:
     if e['id'] not in anchor and land_of.get(e['area']): P[e['id']] = mean(land_of[e['area']])
-assign.clear(); solve(E, set(), P)
+(W.get('refGroups') or assign.clear()); solve(E, set(), P)
 # map tags that never matched an EU4 tag by name take the EU4 owner that most of their provinces received
 for rnd in range(2):
     votes = collections.defaultdict(collections.Counter)
@@ -268,7 +289,7 @@ for rnd in range(2):
         mc = mean(mapOf[t]); ec = mean([P[e['id']] for e in es])
         dx = (mc[0] - ec[0] + 540) % 360 - 180; dy = mc[1] - ec[1]
         for e in es: P[e['id']] = (((P[e['id']][0] + dx + 540) % 360) - 180, P[e['id']][1] + dy)
-    assign.clear(); solve(E, set(), P)
+    (W.get('refGroups') or assign.clear()); solve(E, set(), P)
 # fit each country's real-world layout onto its shape on the map (affine), then solve again
 for rnd in range(3):
     for t, es in byOwn.items():
@@ -277,7 +298,7 @@ for rnd in range(3):
         if np.ptp(X[:, 0]) > 180 or np.ptp(Y[:, 0]) > 180: continue
         A, *_ = np.linalg.lstsq(X, Y, rcond=None)
         for e, v in zip(es, X @ A): P[e['id']] = (float(v[0]), float(v[1]))
-    assign.clear(); solve(E, set(), P)
+    (W.get('refGroups') or assign.clear()); solve(E, set(), P)
 print('assigned', len(assign), 'of', len(E), '| map provinces left over', len(land) - len(set(assign.values())))
 dist = sorted(km(pos[i], byId[j]['ll']) for i, j in assign.items())
 print('match distance km: median', round(dist[len(dist) // 2]), 'p90', round(dist[int(len(dist) * 0.9)]), 'p99', round(dist[int(len(dist) * 0.99)]))
@@ -310,11 +331,16 @@ for e in E:
     if e['area'] not in areas: areas[e['area']] = len(stateNames); stateNames.append(e['area'])
     p['sa'] = areas[e['area']]
 # map provinces with no EU4 match: wasteland-like filler joined to their nearest matched neighbour's state
+fillerN = {}; usedNames = {e['name'] for e in E}
 for p in land:
     if p.get('eu4') is None:
         nb = [byId[j] for j in p['adj'] if j in byId and byId[j].get('eu4') is not None]
         nb = nb or sorted([q for q in land if q.get('eu4') is not None], key=lambda q: km(q['ll'], p['ll']))[:1]
         q = nb[0]; p['own'] = None; p['d'] = [1, 1, 1]; p['sa'] = q['sa']; p['node'] = q.get('node', p.get('node')); p['cores'] = []; p['claims'] = []; p['filler'] = True
+        # land the EU4 list leaves out (empty frontier): named after the EU4 area it borders
+        base = stateNames[q['sa']]; k = fillerN[base] = fillerN.get(base, 0) + 1
+        n = k + (1 if base in usedNames else 0); RN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
+        p['name'] = base if n == 1 else f"{base} {RN[min(12, n)]}" 
 W['stateNames'] = stateNames
 W['eu4'] = True
 W['eu4map'] = {str(i): j for i, j in assign.items()}

@@ -77,4 +77,5 @@ js = ('// Formable nations from the EU4 decision list that the hand-written deci
       'export const EU4_FORM_WHO = ' + json.dumps(extend, ensure_ascii=False, separators=(',', ':')) + ';\n')
 open(os.path.join(ROOT, 'public/src/data/decisions_1444.js'), 'w').write(js)
 print('formables added', len(out), '| already in the game', len(have), '| who widened for', len(extend))
-for x in out[:80]: print(' ', x['id'], '->', x['becomes'], '| tags', x['tags'], 'cult', x['cultures'][:3], 'reg', x['capRegion'], '| own', len(x['own']))
+if os.environ.get('DEBUG'):
+  for x in out[:80]: print(' ', x['id'], '->', x['becomes'], '| tags', x['tags'], 'cult', x['cultures'][:3], 'reg', x['capRegion'], '| own', len(x['own']))
