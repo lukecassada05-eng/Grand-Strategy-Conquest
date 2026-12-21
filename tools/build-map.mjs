@@ -210,7 +210,7 @@ fs.writeFileSync(path.join(TMP, 'cost.bin'), Buffer.from(costF.buffer));
 // ---------- 3. province groups ----------
 // Preferred: a reference province map (tools/reference/*.png, registered by tools/reference/register.py).
 // Fallback: real admin regions merged/split to LAND_PROVINCES.
-let G, grp, counts, LANDN, WASTEN = WASTE_PROVINCES, REFL = null;
+let G, grp, counts, LANDN, LANDG, WASTEN = WASTE_PROVINCES, REFL = null, REFGROUPS = null;
 const REF_LABELS = path.join(TMP, 'ref_labels.bin'), REF_META = path.join(TMP, 'ref_meta.json');
 if (fs.existsSync(REF_LABELS) && fs.existsSync(REF_META) && process.env.NO_REF !== '1') {
   const meta = JSON.parse(fs.readFileSync(REF_META));
@@ -218,8 +218,19 @@ if (fs.existsSync(REF_LABELS) && fs.existsSync(REF_META) && process.env.NO_REF !
   const wasteSet = new Set(meta.waste);
   const present = new Set(); for (let i = 0; i < W * H; i++) if (ref[i] && cls[i] !== 0) present.add(ref[i]);
   const landIdsR = [...present].filter(r => !wasteSet.has(r)).sort((x, y) => x - y), wasteIdsR = [...present].filter(r => wasteSet.has(r)).sort((x, y) => x - y);
-  const gOf = new Map(); landIdsR.forEach((r, k) => gOf.set(r, k)); wasteIdsR.forEach((r, k) => gOf.set(r, landIdsR.length + k));
-  LANDN = landIdsR.length; WASTEN = wasteIdsR.length; G = LANDN + WASTEN;
+  const gOf = new Map();
+  // with the EU4 data (tools/eu4/match.py): reference shapes that are one EU4 province form one group, and a
+  // group holding several EU4 provinces is split into that many
+  const REFMAP = path.join(ROOT, 'tools', 'data', 'eu4', 'refmap.json'); let gCount = null; REFGROUPS = null;
+  if (fs.existsSync(REFMAP) && process.env.NO_EU4 !== '1') {
+    const rm = JSON.parse(fs.readFileSync(REFMAP)).groups; const presentL = new Set(landIdsR); REFGROUPS = [];
+    for (const [labs, eu] of rm) { const ls = labs.filter(r => presentL.has(r)); if (!ls.length) continue; const k = REFGROUPS.length; REFGROUPS.push(eu); for (const r of ls) gOf.set(r, k); }
+    for (const r of landIdsR) if (!gOf.has(r)) { gOf.set(r, REFGROUPS.length); REFGROUPS.push([]); }
+    LANDG = REFGROUPS.length; gCount = REFGROUPS.map(eu => Math.max(1, eu.length));
+  } else { landIdsR.forEach((r, k) => gOf.set(r, k)); LANDG = landIdsR.length; }
+  LANDN = gCount ? gCount.reduce((a, b) => a + b, 0) : LANDG;   // land provinces after splitting
+  wasteIdsR.forEach((r, k) => gOf.set(r, LANDG + k));
+  WASTEN = wasteIdsR.length; G = LANDG + WASTEN;
   grp = new Int32Array(W * H).fill(-1);
   for (let i = 0; i < W * H; i++) { if (cls[i] === 0) grp[i] = G; else if (ref[i] && gOf.has(ref[i])) grp[i] = gOf.get(ref[i]); }
   // land the reference missed (coastline differences) joins the nearest reference province
@@ -229,9 +240,9 @@ if (fs.existsSync(REF_LABELS) && fs.existsSync(REF_META) && process.env.NO_REF !
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ny = y + dy; if (ny < 0 || ny >= H) continue; const j = ny * W + (x + dx + W) % W; if (grp[j] === -1) { grp[j] = grp[i]; q[qt++] = j; } } }
   for (let i = 0; i < W * H; i++) if (grp[i] === -1) grp[i] = G;
   // the reference decides what is wasteland
-  for (let i = 0; i < W * H; i++) if (cls[i] !== 0) cls[i] = grp[i] >= LANDN && grp[i] < G ? 2 : 1;
-  counts = new Int32Array(G + 1).fill(1); counts[G] = SEA_ZONES;
-  console.log(`reference map: ${LANDN} land provinces, ${WASTEN} wastelands (overlap with coastlines ${(meta.overlap * 100).toFixed(1)}%)`);
+  for (let i = 0; i < W * H; i++) if (cls[i] !== 0) cls[i] = grp[i] >= LANDG && grp[i] < G ? 2 : 1;
+  counts = new Int32Array(G + 1).fill(1); counts[G] = SEA_ZONES; if (gCount) gCount.forEach((c, k) => { counts[k] = c; });
+  console.log(`reference map: ${LANDN} land provinces in ${LANDG} groups, ${WASTEN} wastelands (overlap with coastlines ${(meta.overlap * 100).toFixed(1)}%)`);
 } else {
 // ---------- 3. real regions → province groups ----------
 // Natural Earth admin-1 units (states, provinces, departments, voivodeships…) are the building blocks:
@@ -337,6 +348,9 @@ for (const p of P) {
   p.cx = cx; p.cy = cy; p.lon = pLon(cx, cy); p.lat = pLat(cx, cy);
   p.areaKm2 = p.w * KM_PER_PX * KM_PER_PX;
 }
+// a group that voronoi could not seed fully leaves pixel-less land ids: they become empty wasteland entries
+for (const p of P) if (p.kind === 'land' && !p.px) { p.kind = 'waste'; p.cx = 0; p.cy = 0; p.lon = 0; p.lat = 0; p.areaKm2 = 0; }
+console.log('land provinces without pixels', P.filter(p => p.kind === 'land' && !p.px).length, 'lon NaN', P.filter(p => p.kind === 'land' && p.px && !(p.lon > -999)).length);
 // coastal flag + straits (narrow water crossings, ≤3px) between land provinces
 const straits = new Set();
 for (let y = 1; y < H - 1; y++) for (let x = 0; x < W; x++) {
@@ -402,9 +416,9 @@ for (const p of P) {
   else t = rand() < 0.3 ? 'farmlands' : 'grassland';
   for (const gg of TERRAIN) if (gg.t === 'marsh' && gg.boxes.some(bx => inBox(p.lon, p.lat, bx))) t = 'marsh';
   p.terrain = t;
-  const gg = GOODS.find(g => inBox(p.lon, p.lat, g.box)); p.good = pickWeighted(gg.g);
+  const gg = GOODS.find(g => inBox(p.lon, p.lat, g.box)); p.good = gg ? pickWeighted(gg.g) : 'grain';
   if (p.coast && rand() < 0.12 && !['spices', 'cloves', 'silk', 'gold', 'wine', 'cloth', 'wool', 'slaves', 'ivory'].includes(p.good)) p.good = 'fish';
-  p.religion = RELIGION.find(r => inBox(p.lon, p.lat, r.box)).r;
+  p.religion = (RELIGION.find(r => inBox(p.lon, p.lat, r.box)) || { r: 'catholic' }).r;
 }
 
 // ---------- 7. grow 1444 realms over the province graph ----------
@@ -668,10 +682,18 @@ fs.writeFileSync(path.join(OUT, 'provinces.png'), PNG.sync.write(png, { colorTyp
   fs.writeFileSync(path.join(OUT, 'terrain.jpg'), jpeg.encode({ data: tex, width: W, height: H }, 82).data);
   fs.writeFileSync(path.join(OUT, 'relief.jpg'), jpeg.encode({ data: sh, width: W, height: H }, 88).data);
 }
+// land province id -> its group (ids are numbered group by group, counts[g] each)
+const groupOfId = new Int32Array(N).fill(-1);
+if (REFGROUPS) { // by pixel vote (a group voronoi could not seed fully has fewer ids than asked)
+  const vote = new Map();
+  for (let i = 0; i < W * H; i++) { const l = labels[i], g = grp[i]; if (!l || g < 0 || g >= LANDG || P[l].kind !== 'land') continue; const k = l * 8192 + g; vote.set(k, (vote.get(k) || 0) + 1); }
+  const bv = new Int32Array(N);
+  for (const [k, v] of vote) { const l = Math.floor(k / 8192), g = k % 8192; if (v > bv[l]) { bv[l] = v; groupOfId[l] = g; } } }
 const provinces = P.slice(1).map(p => {
   const o = { id: p.id, name: p.name, k: p.kind[0], c: [Math.round(p.cx), Math.round(p.cy)], ll: [+p.lon.toFixed(2), +p.lat.toFixed(2)], adj: [...p.adj].filter(a => a > 0).sort((a, b) => a - b), area: Math.round(p.areaKm2) };
   if (p.kind === 'land') Object.assign(o, { t: p.terrain, g: p.good, r: p.religion, d: p.dev, own: owner[p.id] || null, coast: p.coast || undefined, node: p.node, nat: p.natives, st: p.straits, sa: stateOf[p.id] });
   if (p.kind === 'sea') o.node = p.node;
+  if (REFGROUPS && p.kind === 'land') o.rg = groupOfId[p.id];
   return o;
 });
 const nations = NATS.map(([tag, name, lon, lat, reach, extras = [], o = {}]) => {
@@ -680,7 +702,7 @@ const nations = NATS.map(([tag, name, lon, lat, reach, extras = [], o = {}]) => 
   const color = o.color || `hsl(${hash % 360},${45 + hash % 30}%,${42 + (hash >> 3) % 22}%)`;
   return { tag, name, capital: capitals[tag], color, rel: o.rel || P[capitals[tag]].religion, tech: o.tech, gov: o.gov || 'monarchy', subjectOf: o.subjectOf, union: o.union, hre: !!o.hre || undefined, elector: o.elector, emperor: o.emperor, ruler: o.ruler, rn: o.rn };
 }).filter(Boolean);
-const world = { version: 2, stateNames, rivers: riverLines, lakes: lakeLines, width: W, height: H, latTop: LAT_TOP, latBot: LAT_BOT, landCount: LANDN, prices: PRICES, nodes: NODES.map(n => ({ id: n[0], ll: [n[1], n[2]], out: n[3].map(o => nodeIdx[o]) })), nations, provinces };
+const world = { version: 2, stateNames, rivers: riverLines, lakes: lakeLines, width: W, height: H, latTop: LAT_TOP, latBot: LAT_BOT, landCount: LANDN, prices: PRICES, nodes: NODES.map(n => ({ id: n[0], ll: [n[1], n[2]], out: n[3].map(o => nodeIdx[o]) })), nations, provinces, ...(REFGROUPS ? { refGroups: REFGROUPS } : {}) };
 fs.writeFileSync(path.join(OUT, 'world.json'), JSON.stringify(world));
 const owned = landIds.filter(i => owner[i]).length;
 console.log(`land ${landIds.length}, owned ${owned}, waste ${P.filter(p => p.kind === 'waste').length}, sea ${P.filter(p => p.kind === 'sea').length}`);
