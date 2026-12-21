@@ -494,15 +494,22 @@ function renderTree(force) {
   $('#treeTitle').innerHTML = `<span class="shield" style="background:${me.color}"></span>Missions of ${esc(me.name)} <small>${nDone} of ${tree.length} completed</small>`;
   if (treeTipId) showTreeTip(treeTipId);
 }
+// EU4's own wording of each mission's requirements and rewards (public/data/mission_text.json), loaded once
+let MTEXT = null, mtextLoading = false;
+function loadMissionText() { if (MTEXT || mtextLoading) return; mtextLoading = true; fetch('data/mission_text.json').then(r => r.json()).then(j => { MTEXT = j; if (treeTipId) showTreeTip(treeTipId); }).catch(() => { mtextLoading = false; }); }
 function showTreeTip(id, ev) {
+  loadMissionText();
   const me = S.nations[S.player], m = treeOf(me).find(x => x.id === id); if (!m) return;
   treeTipId = id; const tip = $('#mtip');
   const isDone = me.mDone.includes(id), open = me.mOpen.includes(id);
   const reqs = m.req.map(q => treeOf(me).find(x => x.id === q)).filter(Boolean);
   let h = `<b>${esc(m.title)}</b><p class="d">${esc(m.desc)}</p>`;
   if (!isDone && !open) { const why = []; if (reqs.some(q => !me.mDone.includes(q.id))) why.push(`Complete first: ${reqs.filter(q => !me.mDone.includes(q.id)).map(q => esc(q.title)).join(', ')}`); if (S.date.y < m.year) why.push(`Available from ${m.year}`); h += `<p class="lock">${why.join('<br>')}</p>`; }
-  h += `<h5>Requirements</h5><ul>${goalChecks(S, me, m).map(c => `<li class="${c.ok ? 'ok' : 'no'}">${c.ok ? '✓' : '✗'} ${esc(c.text)}</li>`).join('')}</ul>`;
-  h += `<h5>Rewards</h5><ul>${rewardLines(m.reward).map(t => `<li class="rw">${esc(t)}</li>`).join('')}</ul>`;
+  const T = MTEXT?.[m.id], lines = L => `<ul class="eu4t">${L.map(([d, t]) => `<li style="margin-left:${d * 12}px">${esc(t)}</li>`).join('')}</ul>`;
+  if (T) h += `<h5>Requirements (EU4)</h5>${lines(T[0])}<h5>Tracked by the game</h5>`; else h += '<h5>Requirements</h5>';
+  h += `<ul>${goalChecks(S, me, m).map(c => `<li class="${c.ok ? 'ok' : 'no'}">${c.ok ? '✓' : '✗'} ${esc(c.text)}</li>`).join('')}</ul>`;
+  if (T) h += `<h5>Rewards (EU4)</h5>${lines(T[1])}<h5>Given by the game</h5>`; else h += '<h5>Rewards</h5>';
+  h += `<ul>${rewardLines(m.reward).map(t => `<li class="rw">${esc(t)}</li>`).join('')}</ul>`;
   if (isDone) h += '<p class="ok">Completed</p>';
   tip.innerHTML = h; tip.hidden = false;
   if (ev) { const x = Math.min(innerWidth - 340, ev.clientX + 18), y = Math.min(innerHeight - tip.offsetHeight - 10, ev.clientY + 12); tip.style.left = x + 'px'; tip.style.top = Math.max(8, y) + 'px'; }
