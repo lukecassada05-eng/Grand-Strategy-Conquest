@@ -369,3 +369,6 @@ tr.click:hover td { background: rgba(184,145,63,.16); }
 .dropdown .row { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; align-items: center; }
 .dropdown { z-index: 400; }
 #top .stats { gap: 3px; overflow: hidden; } #top .stat { padding: 3px 6px; } #top .stat small { font-size: 10px; } #top .stat b { font-size: 13px; }
+#mtip { width: 380px; max-height: 80vh; overflow: hidden; }
+#mtip ul.eu4t { list-style: none; padding: 0; margin: 2px 0 6px; color: #e6dcc4; font-size: 12px; }
+#mtip ul.eu4t li::before { content: '• '; color: var(--brass); }
