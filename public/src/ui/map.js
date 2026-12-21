@@ -5,7 +5,7 @@ import { devOf, atWarWith } from '../engine/core.js';
 import { fortLevel } from '../engine/military.js';
 
 const DEEP = [40, 78, 104], SHALLOW = [66, 116, 136], COAST = [22, 44, 58], RIVER = 'rgba(62,108,134,0.95)';
-const RELIGION = { catholic: [214, 190, 92], protestant: [72, 112, 192], reformed: [92, 160, 200], orthodox: [152, 84, 172], coptic: [120, 160, 200], sunni: [58, 140, 72], shiite: [38, 104, 62], hindu: [220, 122, 44], buddhist: [232, 182, 64], confucian: [202, 82, 82], shinto: [230, 122, 140], animist: [130, 100, 70], nahuatl: [120, 160, 60], mesoamerican: [90, 150, 120], inti: [210, 150, 60] };
+const RELIGION = { catholic: [214, 190, 92], protestant: [72, 112, 192], reformed: [92, 160, 200], orthodox: [152, 84, 172], coptic: [120, 160, 200], sunni: [58, 140, 72], shiite: [38, 104, 62], hindu: [220, 122, 44], buddhist: [232, 182, 64], confucian: [202, 82, 82], shinto: [230, 122, 140], animist: [130, 100, 70], nahuatl: [120, 160, 60], mesoamerican: [90, 150, 120], inti: [210, 150, 60], tengri: [150, 190, 210], ibadi: [96, 168, 110], hussite: [150, 90, 70], jewish: [70, 110, 200], zoroastrian: [230, 90, 40] };
 
 export function parseColor(c) {
   if (c.startsWith('#')) { const h = c.slice(1); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16)); }
