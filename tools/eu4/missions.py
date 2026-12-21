@@ -187,6 +187,26 @@ def country_line(t, kids, us_names):
         return ['ownN', int(m.group(1)), 'c:', ['North America' if any(k in tl for k in ('canada', 'america', 'cascadia', 'california', 'louisiana', 'mexico')) else 'South America']]
     m = re.search(r'the last (?:de)?centralization imperial reform', tl) or re.search(r'imperial reform .* (?:is enacted|has been passed)', tl)
     if m: return ['hreReforms', 7 if 'last' in tl else 1]
+    m = re.search(r'gains at least (\d+) (administrative|diplomatic|military) power per month', tl)
+    if m: return ['monthly', {'administrative': 'adm', 'diplomatic': 'dip', 'military': 'mil'}[m.group(2)], int(m.group(1))]
+    m = re.search(r'has at least (\d+) navy tradition', tl)
+    if m: return ['navyTradition', int(m.group(1))]
+    if re.search(r'is not bankrupt', tl): return ['noLoans']
+    if re.search(r'the holy roman empire does not exist', tl): return ['noHRE']
+    if re.search(r'has no province controlled by rebels', tl): return ['noRebels']
+    m = re.search(r'owns at least (\d+) provinces with any manufactory', tl) or re.search(r'has at least (\d+) manufactor', tl)
+    if m: return ['bldN', int(m.group(1)), 'manufactory']
+    m = re.search(r'owns at least (\d+) provinces with any (tax|production|trade|manpower) building', tl)
+    if m: return ['bldN', int(m.group(1)), {'tax': 'temple', 'production': 'workshop', 'trade': 'marketplace', 'manpower': 'barracks'}[m.group(2)]]
+    m = re.search(r'owns any province with (?:a )?cent(?:er|re) of trade of at least level (\d+)', tl)
+    if m: return ['cot', int(m.group(1))]
+    m = re.search(r'is employing any (administrative|diplomatic|military) advisor of at least level (\d+)', tl)
+    if m: return ['advisor', m.group(1)[:3] if m.group(1) != 'military' else 'mil', int(m.group(2))]
+    if re.search(r'is christian, but not catholic', tl): return ['any', [['rel', r] for r in ('protestant', 'reformed', 'orthodox', 'coptic', 'hussite')]]
+    m = re.search(r'has won at least (\d+) battles', tl)
+    if m: return ['battles', int(m.group(1))]
+    m = re.search(r'has at least (\d+) government reforms', tl)
+    if m: return ['reforms', int(m.group(1))]
     if re.search(r'all provinces in the region of its capital', tl): return ['homeRegion']
     m = re.search(r'controls? at least (\d+)% of the trade in the (?:(.+?) trade node|home trade node)', tl)
     if m: return ['tradeShare', int(m.group(1)) / 100, (m.group(2) or 'home')]
@@ -277,6 +297,8 @@ def compile_req(nodes, us_names, scope='us'):
                 for k in kids:
                     if re.match(r'All provinces in above', k['t']) and nm: out[-1] = ['ownAll', 'a:' if m.group(2) == 'area' else 'r:', nm]
                 continue
+            if re.search(r'owns? the following core provinces', tl):
+                got = owned_list(kids); got = [['own', g[1], 1] if g[0] == 'own' else g for g in got]; out += got; stats['ok' if got else 'miss'] += 1; continue
             if re.search(r'(owns|own) the following (provinces|areas|regions)|following provinces are owned by', tl) and not other_scope(tl, us_names):
                 got = owned_list(kids); out += got; stats['ok' if got else 'miss'] += 1; continue
             if re.search(r'(?:owns?|owned by)$', tl) or tl.endswith(' own') or tl.endswith(' owns'):
@@ -302,7 +324,7 @@ def compile_req(nodes, us_names, scope='us'):
                 alts = [c for k in kids for c in compile_req([k], us_names, scope)]
                 if alts: out.append(['any', alts])
                 continue
-            if tl in ('all of',):
+            if tl in ('all of', 'all of the following must be true'):
                 out += compile_req(kids, us_names, scope); continue
             if tl in US or tl.lower() in us_names:
                 out += compile_req(kids, us_names, 'us'); continue
@@ -447,8 +469,20 @@ def default_tree(tag, slots, cont):
     return {'Europe': 'European', 'Asia': 'Asian', 'Africa': 'African', 'North America': 'American', 'South America': 'American', 'Oceania': 'Oceanian'}.get(cont, 'Generic')
 
 slug = lambda s: re.sub(r'[^a-z0-9]+', '_', s.lower()).strip('_')
-TREES = {}
+TREES = {}; TEXT = {}
+# the in-game layout of each tree (from the mission tree PDFs, tools/data/eu4/mission_layout.json): which missions
+# the tree shows and where; variants the game hides (other DLC set-ups) are left out
+LAYOUT = json.load(open(os.path.join(D, 'mission_layout.json')))
+def clean_lines(text):
+    out = []
+    for raw in (text or '').split('\n'):
+        if not raw.strip(): continue
+        m = re.match(r'^(\**)\s*(.*)$', raw); out.append([len(m.group(1)), m.group(2).strip()])
+    return out
 for name, rows in M['trees'].items():
+    lay = {t: (c, r) for t, c, r in LAYOUT.get(name, [])}
+    if lay:
+        rows = [dict(r, col=lay[r['title']][0], row=lay[r['title']][1]) for r in rows if r['title'] in lay]
     key = slug(name); ids = {r['title']: f'{key}:{i}' for i, r in enumerate(rows)}
     # the country names whose own scope counts as "us" in this tree
     us = {c['name'].lower() for c in C if M['byTag'].get(c['tag'], {}).get('tree') == name}
@@ -463,6 +497,7 @@ for name, rows in M['trees'].items():
             pw = 'mil' if kinds & {'own', 'ownAll', 'ownN', 'gone', 'army', 'fl', 'cav', 'art', 'homeRegion', 'homeArea'} else 'dip' if kinds & {'allies', 'ally', 'subject', 'subjects', 'marriages', 'opinion', 'tradeShare', 'ships', 'nfl'} else 'adm'
             rew = {pw: 50, 'prestige': 10, 'simple': 1}; stats['rew_fallback'] += 1
         if not goal: stats['empty'] += 1; goal = [['devGrowth', 10 + 10 * (r['row'] or 1)], ['stab', 1]]
+        TEXT[ids[r['title']]] = [clean_lines(r['req']), clean_lines(r['rew'])]
         out.append({'id': ids[r['title']], 'title': r['title'], 'col': max(0, (r['col'] or 1) - 1), 'row': r['row'] or 1,
                     'req': [ids[p] for p in r['pre'] if p in ids], 'cond': goal, 'rew': rew})
     TREES[key] = out
@@ -491,6 +526,8 @@ js = ('// EU4 mission trees for every 1444 country: titles, layout, and conditio
       'export const EU4_TREES = ' + json.dumps(TREES, ensure_ascii=False, separators=(',', ':')) + ';\n'
       'export const EU4_TREE_OF = ' + json.dumps(BYTAG, separators=(',', ':')) + ';\n')
 open(os.path.join(ROOT, 'public/src/data/missions_1444.js'), 'w').write(js)
+# the requirements and rewards as EU4 states them, shown in the mission window (loaded when it opens)
+json.dump(TEXT, open(os.path.join(ROOT, 'public/data/mission_text.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 n = sum(len(v) for v in TREES.values())
 print('reward fallback', stats['rew_fallback']); print('trees', len(TREES), 'missions', n, 'countries with a tree', len(BYTAG), '| conditions parsed', stats['ok'], 'missions with none', stats['empty'], '| size', len(js) // 1024, 'KB')
 if os.environ.get('DEBUG'):
