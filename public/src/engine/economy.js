@@ -62,7 +62,19 @@ export function provinceProd(S, p, n) {
 }
 export function tradePower(S, p, n) { return (devOf(p) * 0.2 + (p.coast ? 1 : 0)) * (p.tc ? 2 : 1) * (1 + (p.bld.marketplace ? 0.5 : 0) + (p.bld.trade_depot ? 0.5 : 0)) * (1 + mod(n, 'trade')) * (occupied(p) ? 0.5 : 1); }
 
-export function forceLimit(S, n) { return Math.round((5 + n.dev / 12) * (1 + mod(n, 'forceLimitPct')) + mod(n, 'forceLimit')); }
+// EU4 land force limit: (6 + 0.1 per development + 0.5 per grain province, less autonomy) × modifiers; subjects −3;
+// a vassal adds 1 + 10% of its own limit to its overlord's, a march 1 + 20% (cached monthly per nation)
+function baseFL(S, n) {
+  let f = n.subjectOf ? 3 : 6;
+  for (const id of provsOf(S, n.tag)) { const p = S.provinces[id]; f += (devOf(p) * 0.1 + (p.g === 'grain' ? 0.5 : 0) + (p.bld.regiment_camp ? 1 : 0)) * (1 - autonomy(p, n.tag)); }
+  return f * (1 + mod(n, 'forceLimitPct')) + mod(n, 'forceLimit');
+}
+export function forceLimit(S, n) {
+  const k = S.day >> 5; S._flim ||= {}; const c = S._flim[n.tag]; if (c && c[0] === k) return c[1];
+  let f = baseFL(S, n);
+  for (const x of Object.values(S.nations)) if (x.alive && x.subjectOf === n.tag && ['vassal', 'march', 'appanage', 'client'].includes(x.subjectType)) f += 1 + baseFL(S, x) * (x.subjectType === 'march' ? 0.2 : 0.1);
+  const v = Math.max(1, Math.round(f)); S._flim[n.tag] = [k, v]; return v;
+}
 export function regimentsOf(S, tag) { const e = armyAgg(S).get(tag); return e ? { inf: e.inf, cav: e.cav, art: e.art, merc: e.merc } : { inf: 0, cav: 0, art: 0, merc: 0 }; }
 export function upkeep(S, n) { const c = regimentsOf(S, n.tag), u = CONFIG.military.upkeep, fl = forceLimit(S, n), regs = c.inf + c.cav + c.art; const over = regs > fl ? 1 + 3 * (regs - fl) / Math.max(fl, 1) : 1; return (c.inf * u.inf + c.cav * u.cav + c.art * u.art + c.merc * 0.25) * over * (1 + n.inflation) * (1 + mod(n, 'upkeep')); }
 
@@ -153,7 +165,7 @@ function nationMonth(S, n) {
     const terr = n.states && p.sa != null && p.sa >= 0 && !n.states.includes(p.sa) ? 0.5 : 1; // territories yield half
     if (!occupied(p)) { tax += provinceTax(S, p, n) * terr * (p.tc ? 0.1 : 1); prod += provinceProd(S, p, n) * (p.tc ? 1 : terr); } // trade companies: full goods, a tenth of the tax
     if (p.g === 'gold') gold++;
-    mp += p.d[2] * E.manpowerPerDev * (1 + (p.bld.barracks ? 0.5 : 0) + (p.bld.training_fields ? 0.5 : 0) + (p.seat ? 0.1 : 0)) * (1 - autonomy(p, n.tag)) * terr;
+    mp += p.d[2] * E.manpowerPerDev * (1 + (p.cores.includes(n.tag) ? 0.75 : 0) + (p.bld.barracks ? 0.5 : 0) + (p.bld.training_fields ? 1 : 0) + (p.seat ? 0.1 : 0)) * (1 - autonomy(p, n.tag)) * terr;
     { const lv = fortLevel(S, p) - (p.fort || 0); if (lv > 0) forts += (lv / 2) * (p.mothball ? 0.5 : 1); }
     for (const i of p.inst) instDev[i] = (instDev[i] || 0) + d;
     // coring
@@ -201,10 +213,12 @@ function nationMonth(S, n) {
   const instPen = S.institutions.filter(i => !n.inst.includes(i)).reduce((s, i) => s + Math.min(50, Math.max(0, S.date.y - (S.instYear?.[i] ?? S.date.y))), 0);
   const cap = 999 + Math.floor(instPen / 10) * 100;
   for (const c of ['adm', 'dip', 'mil']) { const focus = n.focus ? (n.focus === c ? 2 : -1) : 0; n.pts[c] = Math.min(cap, n.pts[c] + Math.max(0, 3 + r[c] + n.adv[c] + focus + (mod(n, c + 'Pts') || 0))); }
+  // vassals, appanages and the junior partners of personal unions have no foreign policy of their own: no diplomatic power
+  if (n.subjectOf && ['vassal', 'union', 'appanage'].includes(n.subjectType)) n.pts.dip = 0;
   // war exhaustion & stability drift
   if (S.date.m === 1) n.armyTradition = Math.min(100, (n.armyTradition || 0) + mod(n, 'armyTraditionYearly'));
   n.warExhaustion = Math.max(0, n.warExhaustion - (atWar(S, n.tag) ? 0 : 0.1) - Math.max(0, -mod(n, 'warExhaustionMonthly')));
-  n.prestige = Math.max(-100, Math.min(100, n.prestige * (1 - Math.max(0, 0.005 + mod(n, 'prestigeDecay') / 12))));
+  n.prestige = Math.max(-100, Math.min(100, n.prestige * (1 - Math.max(0, (0.05 - (n.rank && n.rank <= 8 ? 0.01 : 0) + mod(n, 'prestigeDecay')) / 12)))); // EU4: 5% a year, Great Powers 4%
   // expire modifiers
   n.mods = n.mods.filter(m => m.until > S.day);
   // colonies

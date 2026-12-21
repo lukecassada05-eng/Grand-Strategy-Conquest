@@ -1,4 +1,5 @@
 // Navies: ships, fleets on sea zones, naval battles, blockades and transports.
+import { eu4Ships } from './eu4start.js';
 import { alive, log, mod, devOf, provsOf, atWarWith, atWar, friendsOf, addMod, isLand } from './core.js';
 import { km } from './util.js';
 
@@ -151,11 +152,11 @@ const NAVY_1444 = { ENG: [3, 8, 0, 8], FRA: [2, 6, 2, 6], CAS: [3, 6, 4, 6], POR
 export function initNavies(S) {
   S.fleets ||= {};
   for (const n of alive(S)) {
-    const fl = navalForceLimit(S, n); if (fl < 6 || n.gov === 'tribal') continue;
+    const fl = navalForceLimit(S, n); if (S.eu4 ? !eu4Ships(S, n, false)?.some(x => x) : fl < 6 || n.gov === 'tribal') continue;
     const cap = S.provinces[n.capital]; const port = cap.coast ? cap.id : provsOf(S, n.tag).find(id => S.provinces[id].coast);
     if (port == null) continue; const sea = seaNext(S, port)[0]; if (sea == null) continue;
     const med = cap.ll[1] < 46 && cap.ll[0] > -6 && cap.ll[0] < 42;
-    const k = Math.min(1.5, fl / 20), T = NAVY_1444[n.tag];
+    const k = Math.min(1.5, fl / 20), T = (S.eu4 ? eu4Ships(S, n, med) : null) || NAVY_1444[n.tag];
     const [hv, lt, gl, tr] = T || [Math.round(2 * k), Math.round(5 * k), med ? Math.round(6 * k) : 0, Math.round(5 * k)];
     const ships = [...Array(hv).fill('heavy'), ...Array(lt).fill('light'), ...Array(gl).fill('galley'), ...Array(tr).fill('transport')]
       .map(type => ({ type, hull: SHIPS[type].hull, morale: 1 }));

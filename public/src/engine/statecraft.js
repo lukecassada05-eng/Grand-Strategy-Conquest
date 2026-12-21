@@ -203,7 +203,7 @@ export function improveRelations(S, n, tag) {
   { const e = sendDiplomat(S, n, 'improve', tag, 6); if (e) return e; }
   n.pts.dip -= 30; T.improved[n.tag] = Math.min(100, (T.improved[n.tag] || 0) + 25 * (1 + mod(n, 'improveRelations'))); return null;
 }
-const relGroup = r => ({ catholic: 'c', protestant: 'c', reformed: 'c', orthodox: 'c', coptic: 'c', sunni: 'm', shiite: 'm' }[r] || r);
+const relGroup = r => ({ catholic: 'c', protestant: 'c', reformed: 'c', orthodox: 'c', coptic: 'c', hussite: 'c', sunni: 'm', shiite: 'm', ibadi: 'm' }[r] || r);
 export function royalMarriage(S, n, tag) {
   const T = S.nations[tag]; initStatecraft(T);
   if (n.marriages.includes(tag)) return 'Already married';

@@ -1,4 +1,5 @@
 import { rankDiplomats } from './rank.js';
+import { startCB } from './eu4start.js';
 import { fortLevel } from './military.js';
 // Wars, call-to-arms, warscore, peace deals, aggressive expansion, coalitions,
 // alliances, rivals, subjects, HRE, great power intervention.
@@ -20,8 +21,10 @@ export function casusBelli(S, att, def) {
   if (A.unionClaims?.includes(def) && (!B.subjectOf || B.subjectType === 'union')) return 'union_claim';
   if (A.flowerWars && B.techGroup === 'mesoamerican' && B.tag !== att) return 'flower_war';
   if (ids.some(id => S.provinces[id].claims.includes(att))) return 'claim';
+  { const c = startCB(S, A, def); if (c) return c; } // casus belli held in 1444
+  { const c = A.missionCBs?.[def]; if (c && c.until > S.day) return 'mission'; } // granted by a mission
   if (S.coalitions[def]?.includes(att) || S.coalitions[att]?.includes(def)) return 'coalition';
-  const holy = { catholic: 'christian', orthodox: 'christian', protestant: 'christian', reformed: 'christian', coptic: 'christian', sunni: 'muslim', shiite: 'muslim' };
+  const holy = { catholic: 'christian', orthodox: 'christian', protestant: 'christian', reformed: 'christian', coptic: 'christian', hussite: 'christian', sunni: 'muslim', shiite: 'muslim', ibadi: 'muslim' };
   if (holy[A.rel] && holy[B.rel] && holy[A.rel] !== holy[B.rel]) return 'holy_war';
   if (mod(A, 'holyWar') > 0 && A.rel !== B.rel && distTags(S, att, def) < 900) return 'holy_war'; // Deus Vult
   if (A.gov === 'tribal' && B.gov !== 'tribal' && A.techGroup === 'nomadic') return 'nomad';
@@ -113,8 +116,8 @@ export function canReach(S, p, tag, cache = new Map()) {
 export function provinceCost(S, p, loserSideDev) { return Math.max(1, Math.round(Math.max(devOf(p) / Math.max(loserSideDev, 1) * 100 * 0.8, devOf(p) * 0.55) + 1)); }
 
 // Build the AI's peace demand for `winnerSide` ('att'|'def'). Returns {provinces:[{id, to}], cost}
-export function buildDemand(S, w, winnerSide, budget) {
-  const win = new Set(winnerSide === 'att' ? w.att : w.def), lose = winnerSide === 'att' ? w.def : w.att;
+export function buildDemand(S, w, winnerSide, budget, only = null) {
+  const win = new Set(winnerSide === 'att' ? w.att : w.def), lose = only || (winnerSide === 'att' ? w.def : w.att);
   const loserDev = lose.reduce((s, t) => s + (S.nations[t]?.dev || 0), 0);
   const cands = [], seas = new Map();
   const leader = winnerSide === 'att' ? w.att[0] : w.def[0];
@@ -123,7 +126,9 @@ export function buildDemand(S, w, winnerSide, budget) {
     const occ = win.has(p.ctrl);
     // a province can only go to a realm that borders it, or reaches it over the same sea zone
     const ok = x => canReach(S, p, x, seas);
-    const to = occ && ok(p.ctrl) ? p.ctrl : [leader, ...win].find(x => ok(x) && (occ || p.claims.includes(x) || p.cores.includes(x) || p.adj.some(j => S.provinces[j].own === x)));
+    // the occupier takes what it holds; otherwise the leader (or an ally with a claim or core). Whether it is
+    // connected to the receiver's land, or to other land taken in this deal, is checked below
+    const to = occ && S.nations[p.ctrl]?.alive ? p.ctrl : [leader, ...win].find(x => occ || p.claims.includes(x) || p.cores.includes(x) || ok(x));
     if (!to) continue;
     const want = (p.claims.includes(to) ? 3 : 0) + (p.cores.includes(to) ? 4 : 0) + (p.adj.some(j => S.provinces[j].own === to) ? 2 : 0) + devOf(p) / 10 + (occ ? 1 : 0);
     cands.push({ id, to, want, cost: Math.max(1, Math.round(provinceCost(S, p, loserDev) * (occ ? 1 : 1.5) * (1 + mod(S.nations[leader] || { mods: [] }, 'warscoreCost')) * CB_COST(w.cb))) });
@@ -161,7 +166,7 @@ export function acceptsPeace(S, w, loserSide, cost) {
 export function aeFor(S, n, taker, p, from, cb) {
   const T = S.nations[taker]; if (!T || n.tag === taker) return 0;
   const d = km(S.provinces[n.capital].ll, p.ll); if (d > D.aeRadiusKm) return 0;
-  let ae = devOf(p) * 0.5 * (1 - d / D.aeRadiusKm * 0.7) * (n.rel === T.rel ? 1.5 : 1) * (cb === 'none' ? 2 : cb === 'reconquest' ? 0.25 : cb === 'nationalism' ? 0.5 : ['holy_war', 'imperialism'].includes(cb) ? 0.75 : 1) * (1 + mod(T, 'ae'));
+  let ae = Math.min(30, devOf(p)) * 0.6 * (1 - d / D.aeRadiusKm * 0.7) * (n.rel === T.rel ? 1.5 : 1) * (cb === 'none' ? 2 : cb === 'reconquest' ? 0.25 : cb === 'nationalism' ? 0.5 : ['holy_war', 'imperialism'].includes(cb) ? 0.75 : 1) * (1 + mod(T, 'ae'));
   if (S.nations[from]?.hre && n.hre && !T.emperor) ae *= 1.5;
   if (n.tag === from) ae *= 0.5;
   return ae;
@@ -295,10 +300,10 @@ export function emperorElection(S) {
 }
 
 // ---------- peace negotiation (EU4-style: pick terms, see the warscore cost and the AE) ----------
-export function peaceOptions(S, w, side) {
-  const lose = side === 'att' ? w.def : w.att, L = S.nations[lose[0]], W = S.nations[side === 'att' ? w.att[0] : w.def[0]];
+export function peaceOptions(S, w, side, only = null) {
+  const lose = only || (side === 'att' ? w.def : w.att), L = S.nations[lose[0]], W = S.nations[side === 'att' ? w.att[0] : w.def[0]];
   const loserDev = lose.reduce((s, t) => s + (S.nations[t]?.dev || 0), 0);
-  const provs = buildDemand(S, w, side, 1e9).provinces;
+  const provs = buildDemand(S, w, side, 1e9, only).provinces;
   const items = [];
   if (L && L.treasury > 20) items.push({ type: 'gold', amt: Math.round(L.treasury * 0.5), cost: 10, label: `Take ${Math.round(L.treasury * 0.5)} ducats` });
   for (const t of lose) { const T = S.nations[t]; if (!T?.alive || T.subjectOf) continue;
@@ -396,4 +401,67 @@ export function claimReach(S, n, p) {
   if (p.adj.some(j => ours(S.provinces[j]?.own))) return null;
   if (p.coast) { for (const q of S.provinces) if (q?.own === n.tag && q.coast && Math.hypot((q.ll[0] - p.ll[0]) * Math.cos(p.ll[1] * Math.PI / 180), q.ll[1] - p.ll[1]) * 111 < 600) return null; }
   return 'Must border us or a subject, or be a coastal province within 600 km of our coast';
+}
+
+// a chosen set of provinces is valid if every one touches the receiver's realm, or another province going to the
+// same receiver in this deal, or is a coast within 600 km of the receiver's land
+export function connectedDeal(S, provinces) {
+  const ok = new Set(), left = [...provinces]; let grew = true;
+  const km = (a, b) => Math.hypot((a[0] - b[0]) * Math.cos((a[1] + b[1]) / 2 * Math.PI / 180), a[1] - b[1]) * 111;
+  while (grew) { grew = false; for (const c of left) { if (ok.has(c.id)) continue; const p = S.provinces[c.id];
+    if (p.adj.some(j => S.provinces[j]?.own === c.to || provinces.some(x => x.id === j && x.to === c.to && ok.has(j))) || (p.coast && provsOf(S, c.to).some(j => km(S.provinces[j].ll, p.ll) < 600))) { ok.add(c.id); grew = true; } } }
+  const bad = provinces.find(c => !ok.has(c.id)); return bad ? `${S.provinces[bad.id].name} is not connected to our land or to other land in this deal` : null;
+}
+
+// ---------- separate peace ----------
+// `leaving` (a member of one side, never a war leader) makes peace on its own and leaves the war with its subjects
+const sideOf = (w, t) => w.att.includes(t) ? 'att' : w.def.includes(t) ? 'def' : null;
+function occFrac(S, w, tag) { const other = new Set(sideOf(w, tag) === 'att' ? w.def : w.att); let a = 0, b = 0; for (const id of provsOf(S, tag)) { const p = S.provinces[id], d = devOf(p); b += d; if (other.has(p.ctrl)) a += d; } return b ? a / b : 0; }
+// how much the leaving member will give up (warscore points it accepts paying)
+export function separateWillingness(S, w, tag) {
+  const T = S.nations[tag], other = new Set(sideOf(w, tag) === 'att' ? w.def : w.att), years = (S.day - w.start) / 365;
+  const ws = warScore(S, w) * (sideOf(w, tag) === 'att' ? -1 : 1); // the other side's warscore
+  let v = occFrac(S, w, tag) * 100 + Math.max(0, ws) * 0.3 + (T.warExhaustion || 0) * 1.5 + Math.max(0, years - 1) * 2;
+  const cap = S.provinces[T.capital]; const capitalHeld = cap && other.has(cap.ctrl); if (!capitalHeld && v < 80) v -= 30;
+  return { willing: Math.round(v), capitalHeld: !!capitalHeld };
+}
+export function separatePeace(S, w, leaving, demand) {
+  const side = sideOf(w, leaving); if (!side) return 'Not in this war';
+  if ((side === 'att' ? w.att[0] : w.def[0]) === leaving) return 'The war leader must make a full peace';
+  const otherSide = side === 'att' ? 'def' : 'att', group = [leaving, ...w[side].filter(t => S.nations[t]?.subjectOf === leaving)], other = w[otherSide];
+  for (const { id, to } of demand?.provinces || []) { const p = S.provinces[id]; if (!group.includes(p.own)) continue; const from = p.own, target = S.nations[to]?.alive ? to : other[0]; setOwner(S, id, target);
+    for (const n of alive(S)) { if (other.includes(n.tag)) continue; const ae = aeFor(S, n, target, p, from, w.cb); if (ae > 0) n.ae[target] = (n.ae[target] || 0) + ae; } }
+  const W0 = S.nations[other[0]], L0 = S.nations[leaving];
+  for (const it of demand?.items || []) {
+    if (it.type === 'gold') { const g = Math.min(Math.max(0, L0.treasury), it.amt); L0.treasury -= g; W0.treasury += g; }
+    if (it.type === 'vassal' && it.tag === leaving) { L0.subjectOf = W0.tag; L0.subjectType = 'vassal'; L0.subjectSince = 0; L0.allies = []; }
+  }
+  // give back what each side holds of the other's land, set truces, leave the war
+  for (const id of provsOf(S, leaving)) { const p = S.provinces[id]; if (other.includes(p.ctrl)) { setCtrl(S, id, p.own); p.siege = null; } }
+  for (const t of group) for (const id of provsOf(S, t)) { const p = S.provinces[id]; if (other.includes(p.ctrl)) { setCtrl(S, id, p.own); p.siege = null; } }
+  for (const o of other) for (const id of provsOf(S, o)) { const p = S.provinces[id]; if (group.includes(p.ctrl)) { setCtrl(S, id, o); p.siege = null; } }
+  const truceY = 5 + 0.1 * Math.min(100, demand?.cost || 0);
+  for (const a of group) for (const b of other) { if (!S.nations[a] || !S.nations[b]) continue; S.nations[a].truces[b] = S.day + yrs(truceY); S.nations[b].truces[a] = S.day + yrs(truceY); }
+  w[side] = w[side].filter(t => !group.includes(t));
+  log(S, `${L0.name} makes a separate peace with ${W0.name}${demand?.cost ? '' : ' (white peace)'} and leaves the ${w.name}.`, leaving, true);
+  if (!w[side].length) S.wars = S.wars.filter(x => x !== w);
+  invalidate(S); return null;
+}
+
+// subjects follow their overlord into its wars (marches and vassals defend it; tributaries stay out; marches skip
+// its offensive wars), and an overlord takes up the defensive wars of a realm that has just become its subject
+export function subjectWarsMonth(S) {
+  // subjects keep no alliances or guarantees of their own
+  for (const n of alive(S)) if (n.subjectOf && ['vassal', 'union', 'appanage'].includes(n.subjectType) && (n.allies.length || n.guarantees?.length)) { for (const a of n.allies) { const A = S.nations[a]; if (A) A.allies = A.allies.filter(x => x !== n.tag); } n.allies = []; n.guarantees = []; }
+  for (const w of [...S.wars]) for (const side of ['att', 'def']) {
+    for (const t of [...w[side]]) for (const s of subjectsOf(S, t)) {
+      const T = S.nations[s]; if (!T?.alive || T.subjectType === 'tributary' || w.att.includes(s) || w.def.includes(s)) continue;
+      if (T.subjectType === 'march' && side === 'att') continue;
+      T.allies = T.allies.filter(a => !(side === 'att' ? w.def : w.att).includes(a)); w[side].push(s); invalidate(S);
+      if (s === S.player) S.popups.push({ type: 'info', title: 'Called by Our Overlord', text: `As a subject of ${S.nations[t].name} we are bound to join the ${w.name}.` });
+    }
+    if (side === 'def') for (const t of [...w.def]) { const T = S.nations[t], o = T?.subjectOf && S.nations[T.subjectOf];
+      if (!o?.alive || T.subjectType === 'tributary' || w.att.includes(o.tag) || w.def.includes(o.tag)) continue;
+      w.def.push(o.tag); o.allies = o.allies.filter(a => !w.att.includes(a)); invalidate(S); log(S, `${o.name} joins the ${w.name} to defend its subject ${T.name}.`, o.tag, o.tag === S.player); }
+  }
 }

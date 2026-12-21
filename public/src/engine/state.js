@@ -11,6 +11,7 @@ const START_TECH = { western: 3, eastern: 3, ottoman: 3, muslim: 3, indian: 3, c
 export const COLONIAL_START = { POR: 1444, CAS: 1492, ARA: 1600, ENG: 1580, FRA: 1600, NED: 1600, DAN: 1640, SWE: 1640, SCO: 1650, BRA: 1680, MOS: 1580 };
 
 function techGroupFor(n, cap) {
+  if (n.techGroup) return n.techGroup;
   if (n.tech) return n.tech;
   const [lon, lat] = cap.ll;
   if (n.tag === 'TUR') return 'ottoman';
@@ -84,10 +85,11 @@ export function createState(world, opts = {}) {
     historyMode: opts.historyMode || CONFIG.ai.historyMode, dirty: new Set(),
   };
   S.stateNames = world.stateNames || null;
+  if (world.eu4) { S.eu4 = true; S._eu4 = { nations: Object.fromEntries(world.nations.map(d => [d.tag, d])), dip: world.dip1444 || {} }; }
   for (const p of world.provinces) {
     const q = { ...p };
     if (p.k === 'l') {
-      Object.assign(q, { own: p.own, ctrl: p.own, cores: p.own ? [p.own] : [], claims: [], fort: 0, bld: {}, unrest: 0, inst: [], siege: null, colony: null });
+      Object.assign(q, { own: p.own, ctrl: p.own, cores: world.eu4 ? [...(p.cores || [])] : p.own ? [p.own] : [], claims: world.eu4 ? [...(p.claims || [])] : [], fort: 0, bld: {}, unrest: 0, inst: [], siege: null, colony: null });
     }
     S.provinces[p.id] = q;
   }
@@ -98,6 +100,8 @@ export function createState(world, opts = {}) {
   for (const p of S.provinces) if (p && p.k === 'l' && p.own && !p.fort && (p.t === 'mountains' || (p.t === 'hills' && rng() < 0.3)) && p.d[0] + p.d[1] + p.d[2] >= 8) p.fort = 1;
   // areas
   S.areas = {}; for (const [k, a] of Object.entries(AREAS)) S.areas[k] = resolveArea(S, a);
+  // EU4 areas, regions, subcontinents and continents by name (a:, r:, s:, c:) for missions and decisions
+  if (world.eu4geo) for (const [pre, key] of [['a:', 'areas'], ['r:', 'regions'], ['s:', 'subs'], ['c:', 'conts']]) for (const [k, ids] of Object.entries(world.eu4geo[key] || {})) S.areas[pre + k] = ids;
   // trade: downstream DAG order
   buildTradeOrder(S);
   // institutions: none yet

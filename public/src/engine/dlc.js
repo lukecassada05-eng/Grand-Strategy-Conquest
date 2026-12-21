@@ -92,7 +92,7 @@ export function dlcYear(S) {
     for (const r of CELESTIAL_REFORMS) if ((C.reforms || []).includes(r[0])) addMod(S, n, 'Celestial: ' + r[1], 14, r[2]);
     if (n.tag !== S.player && C.mandate >= 85) passCelestial(S, n); }
   const P = S.papacy;
-  if (P?.bull?.pope === P?.since) { const b = GOLDEN_BULLS.find(x => x[0] === P.bull.id); for (const n of alive(S)) if (n.rel === 'catholic') addMod(S, n, 'Golden Bull: ' + b[1], 14, b[2]); }
+  if (P?.bull && P.bull.pope === P.since) { const b = GOLDEN_BULLS.find(x => x[0] === P.bull.id); for (const n of alive(S)) if (n.rel === 'catholic') addMod(S, n, 'Golden Bull: ' + b[1], 14, b[2]); }
   else if (P?.controller && P.controller !== S.player && S.nations[P.controller]) issueBull(S, S.nations[P.controller], GOLDEN_BULLS[Math.floor(S.rng() * 3)][0]);
   for (const n of alive(S)) {
     // Tonalli (Aztecs): grows with wars and sacrifices, empowering and centralising the empire

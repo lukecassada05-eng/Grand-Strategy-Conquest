@@ -14,7 +14,7 @@ import * as DLC from './dlc.js';
 import { ALLIANCES_1444, MARRIAGES_1444, GUARANTEES_1444, RIVALS_1444, FRIENDS_1444 } from '../data/diplomacy1444.js';
 import { initStatecraft } from './statecraft.js';
 import { makeNation } from './state.js';
-import { claimReach, startAnnex, annexMonth, sendDiplomat, diplomatsMonth, defendedEmpire, bestowGrace, demandUnlawful, graceMonth } from './diplomacy.js';
+import { claimReach, connectedDeal, separatePeace, separateWillingness, subjectWarsMonth, startAnnex, annexMonth, sendDiplomat, diplomatsMonth, defendedEmpire, bestowGrace, demandUnlawful, graceMonth } from './diplomacy.js';
 import { initRanks, ranksMonth, raiseRank } from './rank.js';
 import { diplomacyMonth, diplomacyYear, declareWar, casusBelli, makePeace, buildDemand, acceptsPeace, aiAcceptsAlliance, makeAlliance, breakAlliance, joinWar, warScore, hasTruce, emperorElection, integrate, peaceOptions, peaceAcceptance } from './diplomacy.js';
 import { aiNationMonth, aiArmies } from './ai.js';
@@ -26,16 +26,20 @@ import * as RL from './realms.js';
 import * as DC from './decisions.js';
 import * as NV from './navy.js';
 import * as STATES from './states.js';
+import * as EU from './eu4start.js';
 
 export function initGame(S) {
   indexOwners(S);
   for (const n of Object.values(S.nations)) if (!S.byOwner.get(n.tag)?.size) n.alive = false; // realms the map left without land
   for (const n of Object.values(S.nations)) SC.initStatecraft(n);
   for (const p of S.provinces) if (p && p.own) p.orig = p.own;
+  const eu4 = !!S.eu4; // world.json built from the EU4 1444 data: owners, cores, subjects and diplomacy come from there
+  if (eu4) EU.eu4Subjects(S);
+  for (const n of Object.values(S.nations)) { const c = S.provinces[n.capital]; if (c && n.alive && provsOf(S, n.tag).reduce((s, id) => s + devOf(S.provinces[id]), 0) >= 40) c.bld.fort = true; } // larger realms start with a castle (level 2) in the capital
   // France claims the English holdings on the continent as its own (cores)
+  if (!eu4) {
   const isle = new Set([...(S.areas.england || []), ...(S.areas.england_north || []), ...(S.areas.scotland || []), ...(S.areas.ireland || [])]);
   for (const p of S.provinces) if (p && p.own === 'ENG' && !isle.has(p.id) && p.ll[0] > -5 && p.ll[1] < 51.3 && p.ll[0] < 9 && !p.cores.includes('FRA')) p.cores.push('FRA');
-  for (const n of Object.values(S.nations)) { const c = S.provinces[n.capital]; if (c && n.alive && provsOf(S, n.tag).reduce((s, id) => s + devOf(S.provinces[id]), 0) >= 40) c.bld.fort = true; } // larger realms start with a castle (level 2) in the capital
   // Constantinople: the Byzantine capital keeps its name whatever the nearest modern town is
   { const B = S.nations.BYZ, c = B && S.provinces[B.capital]; if (c && c.name !== 'Constantinople' && !S.provinces.some(p => p && p.name === 'Constantinople' && p.own === 'BYZ')) { const old = S.provinces.find(p => p && p.name === 'Constantinople'); if (old) old.name = 'Pera'; c.name = 'Constantinople'; } }
   // corrections to the 1444 map where the owner colours were misread (key cities and stray far-off provinces)
@@ -68,12 +72,14 @@ export function initGame(S) {
   ];
   for (const [over, type, list] of SUBJECTS_1444) for (const t of list) { const x = S.nations[t]; if (!x?.alive || !S.nations[over]?.alive) continue;
     x.subjectOf = over; x.subjectType = type; x.subjectSince = 0; x.allies = (x.allies || []).filter(a => a === over); x.union = undefined; }
-  if (S.nations.CAS && S.nations.GRA) { const end = (1448 - 1444) * 365 + 51; S.nations.CAS.truces.GRA = end; S.nations.GRA.truces.CAS = end; } // truce until 1448
+  if (!eu4 && S.nations.CAS && S.nations.GRA) { const end = (1448 - 1444) * 365 + 51; S.nations.CAS.truces.GRA = end; S.nations.GRA.truces.CAS = end; } // truce until 1448
   for (const p of S.provinces) if (p?.own && S.nations[p.own]?.hre) p.hreLand = true; // the Empire's lands in 1444
-  // the diplomatic situation in 1444 (data/diplomacy1444.js)
+  }
+  // the diplomatic situation in 1444 (data/diplomacy1444.js; rivals and friendships in either case)
+  if (eu4) EU.eu4Diplomacy(S);
   { const live = t => S.nations[t]?.alive;
     for (const n of Object.values(S.nations)) initStatecraft(n);
-    for (const [a, b] of ALLIANCES_1444) if (live(a) && live(b) && !S.nations[a].allies.includes(b)) { S.nations[a].allies.push(b); S.nations[b].allies.push(a); }
+    for (const [a, b] of ALLIANCES_1444) if (live(a) && live(b) && !S.nations[a].allies.includes(b) && !(eu4 && (S.nations[a].subjectOf || S.nations[b].subjectOf))) { S.nations[a].allies.push(b); S.nations[b].allies.push(a); }
     for (const [a, b] of MARRIAGES_1444) if (live(a) && live(b)) { S.nations[a].marriages.includes(b) || S.nations[a].marriages.push(b); S.nations[b].marriages.includes(a) || S.nations[b].marriages.push(a); }
     for (const [g, t] of GUARANTEES_1444) if (live(g) && live(t) && !S.nations[g].guarantees.includes(t)) S.nations[g].guarantees.push(t);
     for (const [a, b] of RIVALS_1444) if (live(a) && live(b)) { S.histRivals ||= {}; S.histRivals[a + '|' + b] = S.histRivals[b + '|' + a] = true;
@@ -85,7 +91,7 @@ export function initGame(S) {
     if (E) { addMod(S, E, 'Lancastrian Kingdom', 600, { morale: 0.1, manpower: 0.2, infantry: 0.1, forceLimit: 5 }); E.ruler = { ...E.ruler, adm: Math.max(E.ruler?.adm || 0, 2), dip: Math.max(E.ruler?.dip || 0, 2), mil: Math.max(E.ruler?.mil || 0, 2) }; }
     if (A) { addMod(S, A, 'House of Habsburg', 600, { tax: 0.1, manpower: 0.15, diploRep: 1, morale: 0.05, forceLimit: 4 }); A.ruler = { ...A.ruler, adm: 3, dip: 3, mil: 1 }; A.treasury += 100; }
     if (B) { addMod(S, B, 'Bohemian Interregnum', 180, { tax: -0.15, manpower: -0.2, morale: -0.1, stabCost: 0.1 }); for (const id of provsOf(S, 'BOH')) { const p = S.provinces[id]; p.d = p.d.map(v => Math.max(1, Math.round(v * 0.85))); } } }
-  initDynasties(S); initRanks(S); GV.initGovernments(S); ST.initStatics(S);
+  initDynasties(S); initRanks(S); GV.initGovernments(S); if (eu4) EU.eu4Government(S); ST.initStatics(S);
   STATES.initStates(S);
   RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S);
   NV.initNavies(S); RL.shogunInit(S);
@@ -95,16 +101,20 @@ export function initGame(S) {
   // starting armies: the EU4 1444 sizes (regiments of 1,000) for the major realms, else ~60% of force limit
   const ARMY_1444 = { FRA: 22, ENG: 18, SCO: 8, CAS: 18, POR: 10, ARA: 14, NAP: 8, HAB: 14, BOH: 10, HUN: 20, POL: 16, LIT: 16, MOS: 14, NOV: 10, TUR: 30, BYZ: 4, VEN: 6, GEN: 4, MLO: 10, DAN: 8, SWE: 8, NOR: 4, BUR: 14, MAM: 22, TIM: 20, QAR: 14, AKK: 10, MNG: 60, KOR: 12, VIJ: 22, BAH: 18, DLH: 12, JNP: 14, GUJ: 12, ETH: 14, MAL: 14, TEU: 8, LVO: 5, BRA: 6, SAX: 6, BAV: 5, PAL: 5, PAP: 5, FLO: 5, SAV: 6, GRA: 7, MOR: 7, TUN: 7, TLE: 5, CRI: 8, GOL: 12, KAZ: 9, OIR: 14, JAP: 8 };
   for (const n of alive(S)) {
-    n.manpower = n.maxManpower * 0.8; n.treasury = Math.round(50 + (n.income.gross || 0) * 12);
-    const regs = ARMY_1444[n.tag] ?? Math.max(2, Math.round(forceLimit(S, n) * 0.6));
+    n.manpower = n.maxManpower * 0.8; n.treasury = Math.round(eu4 ? EU.eu4Treasury(S, n) ?? 50 : 50 + (n.income.gross || 0) * 12);
+    const regs = eu4 ? EU.eu4Regiments(S, n) ?? 1 : ARMY_1444[n.tag] ?? Math.max(2, Math.round(forceLimit(S, n) * 0.6));
+    if (!regs) continue;
     const cav = n.techGroup === 'nomadic' ? 0.5 : ['north_american', 'mesoamerican', 'andean'].includes(n.techGroup) ? 0 : 0.2;
     newArmy(S, n.tag, n.capital, Array.from({ length: regs }, (_, i) => ({ type: i < regs * cav ? 'cav' : 'inf', str: 1000, morale: 3 })));
   }
   // recompute this month's books with the armies in place (display only)
   const tr = Object.fromEntries(alive(S).map(n => [n.tag, n.treasury])); economyMonth(S); for (const n of alive(S)) n.treasury = tr[n.tag];
   // the Hundred Years War and the Ottoman crusade of 1444 are still on
+  // (with the EU4 data both have ended: the Truce of Tours and the defeat at Varna leave truces in place)
+  if (!eu4) {
   if (S.nations.FRA && S.nations.ENG) declareWar(S, 'FRA', 'ENG', 'claim');
   if (S.nations.HUN && S.nations.TUR) declareWar(S, 'HUN', 'TUR', 'holy_war');
+  }
   missionsMonth(S); // open the first missions on day one
   S.popups = S.popups.filter(p => p.type !== 'info');
   log(S, 'The year is 1444. The world awaits.', null, true);
@@ -119,14 +129,14 @@ export function tick(S) {
   if (S.date.d === 1) {
     economyMonth(S); militaryMonth(S); diplomacyMonth(S); missionsMonth(S); eventsMonth(S); rulersMonth(S); religionMonth(S);
     for (const n of alive(S)) { SC.estatesMonth(S, n); SC.missionaryMonth(S, n); SC.diplomacyExtrasMonth(S, n); }
-    RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S); RL.rebelsMonth(S); RL.shogunMonth(S); RL.doomMonth(S); DC.decisionsMonth(S); NV.navyMonth(S); LG.lateMonth(S); ST.staticsMonth(S); DLC.dlcMonth(S); annexMonth(S); diplomatsMonth(S); buildingsMonth(S); ranksMonth(S); graceMonth(S); GV.governmentMonth(S);
+    RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S); RL.rebelsMonth(S); RL.shogunMonth(S); RL.doomMonth(S); DC.decisionsMonth(S); NV.navyMonth(S); LG.lateMonth(S); ST.staticsMonth(S); DLC.dlcMonth(S); annexMonth(S); diplomatsMonth(S); buildingsMonth(S); ranksMonth(S); graceMonth(S); GV.governmentMonth(S); subjectWarsMonth(S);
     if (S.date.m % 6 === 1) for (const n of alive(S)) SC.refreshIdeaMods(S, n);
     if (S.date.m === 1) { ideasYear(S); STATES.statesYear(S); SC.generalsYear(S); diplomacyYear(S); rankGreatPowers(S); pickRivals(S); historyYear(S); spawnsYear(S); heirsYear(S); LG.lateYear(S); ST.staticsYear(S); DLC.dlcYear(S); }
   }
 }
 
 // ---------------- player actions ----------------
-export const coreCost = (S, n, p) => Math.round(10 * devOf(p) * Math.max(0.2, 1 + mod(n, 'coreCost'))); // 10 adm per development, discount capped at −80%
+export const coreCost = (S, n, p) => Math.floor(10 * Math.min(30, devOf(p)) * Math.max(0.2, 1 + mod(n, 'coreCost')) * (p.claims?.includes(n.tag) ? 0.9 : 1)); // EU4: 10 adm per development up to 30, claims −10%, discount capped at −80%
 export const act = {
   develop(S, pid, cat) { const n = S.nations[S.player], p = S.provinces[pid]; if (p.own !== n.tag) return 'Not ours'; const c = devCost(p, n), k = ['adm', 'dip', 'mil'][cat]; if (n.pts[k] < c) return `Need ${c} ${k.toUpperCase()}`; n.pts[k] -= c; p.d[cat]++; return null; },
   build(S, pid, b) { const n = S.nations[S.player], p = S.provinces[pid]; if (p.own !== n.tag || !canBuild(n, p, b)) return 'Cannot build here yet'; const c = buildingCost(b, n); if (n.treasury < c) return `Need ${c} ducats`; startBuilding(S, n, p, b); log(S, `Construction of a ${BUILDINGS[b].name} has begun in ${p.name} (${buildMonths(b, n)} months).`, n.tag); return null; },
@@ -141,7 +151,7 @@ export const act = {
   declareWar(S, tag) { if (RL.hreForbidsWar(S, S.player, tag)) return 'The Perpetual Public Peace forbids war between princes of the Empire'; if (RL.shogunForbidsWar(S, S.player, tag)) return 'The Shogun is strong: daimyos may not fight each other while his authority is 60 or more'; if (hasTruce(S, S.player, tag)) return 'We have a truce with them'; if (atWarWith(S, S.player, tag)) return 'Already at war'; declareWar(S, S.player, tag); return null; },
   ally(S, tag) { const n = S.nations[S.player]; if (n.allies.includes(tag)) { breakAlliance(S, S.player, tag); return null; } if (!aiAcceptsAlliance(S, S.player, tag)) return `${S.nations[tag].name} refuses.`; makeAlliance(S, S.player, tag); return null; },
   rival(S, tag) { const n = S.nations[S.player]; if (n.rivals.includes(tag)) n.rivals = n.rivals.filter(t => t !== tag); else { if (n.rivals.length >= 3) return 'Max 3 rivals'; n.rivals.push(tag); } return null; },
-  fabricate(S, pid) { const n = S.nations[S.player], p = S.provinces[pid]; if (!p.own || p.own === n.tag || p.claims.includes(n.tag)) return 'Not possible'; { const e = claimReach(S, n, p); if (e) return e; } if (n.pts.dip < 50) return 'Need 50 DIP'; if (n.dipTasks?.some(t => t.kind === 'claim' && t.target === pid)) return 'A diplomat is already working on it'; { const e = sendDiplomat(S, n, 'claim', pid, 12 * Math.max(0.25, 1 + mod(n, 'fabricateTime'))); if (e) return e; } n.pts.dip -= 50; log(S, `A diplomat is fabricating a claim on ${p.name} (${Math.round(12 * Math.max(0.25, 1 + mod(n, 'fabricateTime')))} months).`, n.tag); return null; },
+  fabricate(S, pid) { const n = S.nations[S.player], p = S.provinces[pid]; if (!p.own || p.own === n.tag || p.claims.includes(n.tag)) return 'Not possible'; { const e = claimReach(S, n, p); if (e) return e; } if (n.dipTasks?.some(t => t.kind === 'claim' && t.target === pid)) return 'A diplomat is already working on it'; { const e = sendDiplomat(S, n, 'claim', pid, 12 * Math.max(0.25, 1 + mod(n, 'fabricateTime'))); if (e) return e; } log(S, `A diplomat is fabricating a claim on ${p.name} (${Math.round(12 * Math.max(0.25, 1 + mod(n, 'fabricateTime')))} months).`, n.tag); return null; },
   colonize(S, pid) { const n = S.nations[S.player], p = S.provinces[pid]; if (p.own) return 'Already owned'; if (colonistsOf(S, n) - coloniesActive(S, n.tag) <= 0) return 'No free colonist'; if (!p.adj.some(j => S.provinces[j].own === n.tag) && !provsOf(S, n.tag).some(id => S.provinces[id].coast && Math.hypot(S.provinces[id].ll[0] - p.ll[0], S.provinces[id].ll[1] - p.ll[1]) < 12 + n.tech.dip)) return 'Out of range'; return startColony(S, n, pid) ? null : 'Cannot colonize'; },
   completeMission(S, id) { const n = S.nations[S.player], m = treeOf(n).find(x => x.id === id); if (!m || !n.mOpen.includes(id) || !goalMet(S, n, m)) return 'Not yet'; completeMission(S, n, m); return null; },
   // peace: player is leader of a side
@@ -153,16 +163,35 @@ export const act = {
     if (!acceptsPeace(S, w, side === 'att' ? 'def' : 'att', cost)) return 'They refuse these terms';
     makePeace(S, w, side, { provinces: chosen, cost }); return null;
   },
-  peaceDeal(S, warId, provIds, itemKeys, concede) {
+  // target: the enemy we negotiate with. The war leader may make a full peace with the enemy leader or a separate
+  // peace with any other enemy; a member that is not the leader may only make a separate peace (white or conceding)
+  peaceDeal(S, warId, provIds, itemKeys, concede, target) {
     const w = S.wars.find(x => x.id === warId); if (!w) return 'No war';
-    const mySide = w.att[0] === S.player ? 'att' : w.def[0] === S.player ? 'def' : null; if (!mySide) return 'Only the war leader can negotiate';
+    const mySide = w.att.includes(S.player) ? 'att' : w.def.includes(S.player) ? 'def' : null; if (!mySide) return 'We are not in this war';
+    const leader = (mySide === 'att' ? w.att[0] : w.def[0]) === S.player, enemyLeader = mySide === 'att' ? w.def[0] : w.att[0];
+    target = target || enemyLeader;
+    if (!leader || target !== enemyLeader) {
+      // separate peace: the leaving realm is us (not leader) or the enemy member we target
+      const leaving = leader ? target : S.player, winSide = leader ? mySide : (mySide === 'att' ? 'def' : 'att');
+      if (!leader && !concede && (provIds.length || itemKeys.length)) return 'Only the war leader can make demands: offer concessions or a white peace to leave the war';
+      const o = peaceOptions(S, w, winSide, [leaving]);
+      const provinces = o.provinces.filter(c => provIds.includes(c.id)), items = o.items.filter(it => itemKeys.includes(it.type + ':' + (it.tag || 'x')));
+      const cost = provinces.reduce((s, c) => s + c.cost, 0) + items.reduce((s, it) => s + it.cost, 0);
+      if (cost > 100) return 'Terms cost more than 100% warscore';
+      const conn = connectedDeal(S, provinces); if (conn) return conn;
+      const wl = separateWillingness(S, w, leaving).willing;
+      if (leader) { if (cost > Math.max(0, wl) && !(cost === 0 && wl >= -10)) return `${S.nations[leaving].name} refuses: it would give up to ${Math.max(0, wl)}%`; }
+      else { const need = Math.max(0, Math.round(wl * 0.6)); if (cost < need) return `${S.nations[enemyLeader].name} wants at least ${need}% from us to let us go`; }
+      return separatePeace(S, w, leaving, { provinces, items, cost });
+    }
     const side = concede ? (mySide === 'att' ? 'def' : 'att') : mySide; // concede: the enemy is the winner
     const o = peaceOptions(S, w, side);
     const provinces = o.provinces.filter(c => provIds.includes(c.id)), items = o.items.filter(it => itemKeys.includes(it.type + ':' + (it.tag || 'x')));
     const cost = provinces.reduce((s, c) => s + c.cost, 0) + items.reduce((s, it) => s + it.cost, 0);
     if (!provinces.length && !items.length) return 'Choose at least one term';
     if (cost > 100) return 'Terms cost more than 100% warscore';
-    if (concede) { const enemyWs = -o.warscore * -1; const acc = peaceAcceptance(S, w, side, 0); if (cost < Math.min(100, Math.max(0, acc.ws)) * 0.6) return 'They want more than that'; }
+    { const conn = connectedDeal(S, provinces); if (conn) return conn; }
+    if (concede) { const acc = peaceAcceptance(S, w, side, 0); if (cost < Math.min(100, Math.max(0, acc.ws)) * 0.6) return 'They want more than that'; }
     else if (!peaceAcceptance(S, w, side, cost).ok) return 'They refuse these terms';
     makePeace(S, w, side, { provinces, items, cost }); return null;
   },
