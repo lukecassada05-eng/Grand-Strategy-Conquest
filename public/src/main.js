@@ -2,7 +2,7 @@
 import { createState } from './engine/state.js';
 import { initGame, tick, act, serialize, deserialize, coreCost } from './engine/sim.js';
 import { devOf, provsOf, atWarWith, warsOf, opinion, alive, mod } from './engine/core.js';
-import { techCost, devCost, BUILDINGS, buildingCost, canBuild, forceLimit, regimentsOf, colonistsOf, coloniesActive, advisorPrice, buildMonths } from './engine/economy.js';
+import { techCost, devCost, BUILDINGS, buildingCost, canBuild, forceLimit, regimentsOf, colonistsOf, coloniesActive, advisorPrice, buildMonths, buildingTech } from './engine/economy.js';
 import { warScore, buildDemand, casusBelli, hasTruce, peaceOptions, peaceAcceptance, aePreview, claimReach, connectedDeal, separateWillingness, annexPlan, maxDiplomats, dipBusy, relationsUsed, relationsLimit } from './engine/diplomacy.js';
 import { menOf, unitStats, supplyLimit, fortLevel } from './engine/military.js';
 import { SHIPS, fleetsOf, shipCount, navalForceLimit, navalUpkeep, transportCap } from './engine/navy.js';
@@ -25,6 +25,9 @@ import { ADVISOR_TYPES, advisorType } from './data/advisors.js';
 import * as GV from './engine/government.js';
 import { rankOf, rankName, rankDiplomats, rankUpProblem, RANK_NAMES } from './engine/rank.js';
 import { HRE_REFORMS, hreMembers, emperorOf, hreNextReform, daimyos, reformCost, electorVotes } from './engine/realms.js';
+import { imperialCandidates } from './engine/diplomacy.js';
+import { TECH, techYear } from './data/technology.js';
+import { ctaScore, trust, favors, likelyDefenders, personalityOf } from './engine/alliances.js';
 import { stateName, stateLimit, ownedStates, stateCost, isTerritory } from './engine/states.js';
 import { decisionState } from './engine/decisions.js';
 import { flagSVG } from './ui/flags.js';
@@ -203,6 +206,7 @@ function closeSide() { $('#side').hidden = true; tab = null; syncTabs(); }
 function syncTabs() { for (const x of document.querySelectorAll('#menubar button')) x.classList.toggle('on', x.dataset.tab === tab && !$('#side').hidden); render(true); }
 function selectProvince(id, keepSide) { const old = map.sel; map.sel = id; map.repaint([old, id].filter(x => x != null)); selProv = id; if (id != null && !keepSide) { $('#side').hidden = true; tab = null; for (const x of document.querySelectorAll('#menubar button')) x.classList.remove('on'); } render(true); }
 
+document.addEventListener('change', e => { if (e.target?.dataset?.change === 'hreVote' && S) { const err = act.hreVote(S, e.target.value); if (err) toast?.(err); renderWorld(true); return; } });
 document.addEventListener('change', e => { const c = e.target?.dataset?.advtype; if (!c || !S?.nations?.[S.player]) return; const n = S.nations[S.player]; n.advType = { ...(n.advType || {}), [c]: e.target.value }; render(true); });
 // top-bar dropdowns: what each diplomat and merchant is doing
 let dropOpen = null;
@@ -321,6 +325,8 @@ function onPanelClick(e) {
     case 'worldWin': $('#world').hidden = false; renderWorld(true); return;
     case 'decision': if (confirm('Take this decision?')) err = act.decision(S, A[0]); break;
     case 'reform': err = act.reform(S); break;
+    case 'hreVote': err = act.hreVote(S, A[0]); break;
+    case 'cta': err = act.callToArms(S, A[0], A[1], +A[2], +A[3]); if (err) flash(err); break;
     case 'curia': err = act.curia(S); break;
     case 'excommunicate': if (confirm(`Excommunicate ${S.nations[A[0]].name}?`)) err = act.excommunicate(S, A[0]); break;
     case 'gift': err = act.gift(S, A[0]); break;
@@ -537,7 +543,7 @@ function renderProvince() {
     const c = devCost(p);
     h += `<div class="section"><h4>Develop (${c} points)</h4><div class="btns"><button data-act="dev:0" title="Spend ${c} Administrative power: +1 tax development (+${CONFIG.economy.taxPerDev} ducats a year)">Tax</button><button data-act="dev:1" title="Spend ${c} Diplomatic power: +1 production development (more goods, more trade value)">Production</button><button data-act="dev:2" title="Spend ${c} Military power: +1 manpower development (+${CONFIG.economy.manpowerPerDev} max manpower)">Manpower</button></div></div>`;
     const PB = p.building; if (PB) { const tot = PB.until - PB.start, pc = Math.min(100, Math.round(100 * (S.day - PB.start) / tot)); h += `<div class="section"><h4>Under construction</h4><div class="row"><span>${BUILDINGS[PB.b].name}</span><span>${Math.max(0, Math.ceil((PB.until - S.day) / 30.4))} months left</span></div><div class="bar"><i style="width:${pc}%"></i></div><div class="btns"><button data-act="cancelBuild:${p.id}" title="Half the cost is refunded">Cancel</button></div></div>`; }
-    h += `<div class="section"><h4>Build</h4><div class="btns">${Object.entries(BUILDINGS).map(([k, b]) => p.bld[k] ? `<button disabled title="${b.fx}">${b.name} ✓</button>` : canBuild(me, p, k) ? `<button data-act="build:${k}" title="${b.fx}. Takes ${buildMonths(k, me)} months.">${b.name} (${buildingCost(k, me)})</button>` : '').join('')}</div></div>`;
+    h += `<div class="section"><h4>Build</h4><div class="btns">${Object.entries(BUILDINGS).map(([k, b]) => p.bld[k] ? `<button disabled title="${b.fx}">${b.name} ✓</button>` : canBuild(me, p, k) ? `<button data-act="build:${k}" title="${b.fx}. Takes ${buildMonths(k, me)} months.">${b.name} (${buildingCost(k, me)})</button>` : (() => { const [c, lv] = buildingTech(k); return me.tech[c] < lv && !b.coal ? `<button disabled title="${b.fx}">${b.name} (${c.toUpperCase()} ${lv})</button>` : ''; })()).join('')}</div></div>`;
     const cm = CONFIG.military.cost;
     h += `<div class="section"><h4>Recruit</h4><div class="btns"><button data-act="recruit:inf">Infantry (${cm.inf})</button><button data-act="recruit:inf:5">5 Infantry</button><button data-act="recruit:cav">Cavalry (${cm.cav})</button>${me.tech.mil >= 7 ? `<button data-act="recruit:art">Artillery (${cm.art})</button>` : ''}<button data-act="mercs:4" title="Hire 4 mercenary regiments at once. They use no manpower, but cost more upkeep and reinforce with ducats.">Hire 4 mercenaries (${mercCost(me, 4)})</button></div></div>`;
     if (p.coast) h += `<div class="section"><h4>Shipyard</h4><div class="btns">${Object.entries(SHIPS).map(([k, t]) => `<button data-act="ship:${k}" title="${t.name}: ${t.cost} ducats, upkeep ${t.upkeep}/month">${t.name} (${t.cost})</button>`).join('')}</div></div>`;
@@ -629,7 +635,7 @@ function renderTab() {
     h += sect('Trade income', KV([['This month', (me.income?.trade || 0).toFixed(2)], ['Trade power bonus', Math.round(mod(me, 'trade') * 100) + '%']]));
   }
   if (tab === 'tech') {
-    h += sect('Technology', ['adm', 'dip', 'mil'].map(c => `<div class="row"><span>${{ adm: 'Administrative', dip: 'Diplomatic', mil: 'Military' }[c]} ${me.tech[c]}</span><button data-act="tech:${c}" ${me.pts[c] >= techCost(S, me, c) ? '' : 'disabled'}>Research (${techCost(S, me, c)})</button></div>`).join('') + `<p class="note">Each institution we have not embraced makes technology 10% more expensive.</p>`);
+    h += sect('Technology', ['adm', 'dip', 'mil'].map(c => `<div class="row" title="${esc(TECH[c][Math.min(32, me.tech[c])]?.text || '')}"><span>${{ adm: 'Administrative', dip: 'Diplomatic', mil: 'Military' }[c]} ${me.tech[c]}<br><span class="note">Next (${techYear(c, me.tech[c] + 1)}): ${esc(TECH[c][me.tech[c] + 1]?.text || 'all researched')}</span></span><button data-act="tech:${c}" ${me.pts[c] >= techCost(S, me, c) ? '' : 'disabled'}>Research (${techCost(S, me, c)})</button></div>`).join('') + `<p class="note">Each institution we have not embraced makes technology 10% more expensive.</p>`);
     h += sect('Institutions', INSTITUTIONS.map(inst => { const there = S.institutions.includes(inst.id), have = me.inst.includes(inst.id), pr = there ? instPresence(S, me, inst.id) : 0;
       return `<div class="row"><span><b>${esc(inst.name)}</b><br><span class="note">${there ? (have ? 'Embraced' : `Present in ${(pr * 100).toFixed(0)}% of our development`) : `Appears around ${inst.year}`}</span></span>${there && !have ? `<button data-act="embrace:${inst.id}" ${pr >= 0.1 ? '' : 'disabled'} title="Needs 10% presence; cost falls as it spreads">Embrace (${embraceCost(S, me, inst.id)})</button>` : have ? '<span class="pill">✓</span>' : ''}</div>`; }).join('') + '<p class="note">Institutions spread from province to province. They are embraced for free at 50% presence.</p>');
     h += `<div class="section"><div class="btns"><button class="primary" data-act="ideasWin">Ideas and policies (${ideasTaken(me)} ideas)</button></div></div>`;
@@ -670,6 +676,10 @@ function renderTab() {
     else {
       const n = S.nations[t];
       h += `<h3>${flagSVG(n, 30)} ${esc(n.name)}</h3><div class="note">${rankName(n)} · ${esc(n.ruler.name)}${n.ruler.dynasty ? ` of ${esc(n.ruler.dynasty)}` : ''} (${n.ruler.adm}/${n.ruler.dip}/${n.ruler.mil}) · heir: ${n.heir ? `${esc(n.heir.name)}, ${n.heir.age}` : 'none'} · rank #${n.rank || '-'} · ${n.nprov} provinces · ${n.dev} development · ${n.rel}</div>`;
+      if (me && t !== S.player) { // trust, favours, personality, and who would defend them if we attacked
+        h += row('Trust in us', Math.round(trust(S, t, S.player))) + row('Favours they owe us', Math.round(favors(S, S.player, t))) + row('Ruler', personalityOf(n).name);
+        if (!atWarWith(S, S.player, t)) { const ld = [...likelyDefenders(S, S.player, t)].filter(([, p]) => p >= 0.1).sort((a, b) => b[1] - a[1]);
+          h += row('Likely to defend them', ld.length ? ld.slice(0, 8).map(([x, p]) => `${esc(S.nations[x].name)} ${Math.round(p * 100)}%`).join(', ') : 'nobody'); } }
       h += row('Opinion of us', me ? opinion(S, t, S.player) : '-') + row('Military tech', n.tech.mil) + row('Allies', n.allies.map(a => S.nations[a]?.name).join(', ') || 'none') + row('Rivals', n.rivals.map(a => S.nations[a]?.name).join(', ') || 'none') + (n.subjectOf ? row('Subject of', S.nations[n.subjectOf].name) : '') + (me?.ae?.[t] ? '' : '') + (n.ae[S.player] ? row('Aggressive expansion vs us', n.ae[S.player].toFixed(0)) : '');
       if (me && t !== S.player) {
         const atWar = atWarWith(S, S.player, t), cb = casusBelli(S, S.player, t);
@@ -684,6 +694,18 @@ function renderTab() {
         const side = w.att.includes(S.player) ? 'att' : 'def', ws = warScore(S, w) * (side === 'att' ? 1 : -1), leader = (side === 'att' ? w.att[0] : w.def[0]) === S.player;
         h += `<div class="mission"><b>${esc(w.name)}</b><p>Us: ${(side === 'att' ? w.att : w.def).map(x => S.nations[x]?.name).join(', ')}<br>Them: ${(side === 'att' ? w.def : w.att).map(x => S.nations[x]?.name).join(', ')}</p>${row('Warscore', `<b style="color:${ws >= 0 ? 'var(--ok)' : 'var(--war)'}">${ws.toFixed(0)}%</b>`)}`;
         if (leader) h += `<div class="btns"><button class="primary" data-act="peaceWin:${w.id}">Negotiate peace</button><button data-act="white:${w.id}">Offer white peace</button></div>`;
+        if (leader) { // allies not yet in: call them, with what they will weigh
+          const enemy = side === 'att' ? w.def[0] : w.att[0], defensive = side === 'def';
+          for (const a of me.allies) { if (w.att.includes(a) || w.def.includes(a)) continue; const A = S.nations[a]; if (!A?.alive) continue;
+            const called = w.called?.[a], fav = favors(S, S.player, a);
+            const sc = o => ctaScore(S, a, S.player, enemy, defensive, { ...o, war: w });
+            const c0 = sc({}), cp = sc({ promise: true }), cf = sc({ promise: !defensive, favor: true });
+            const why = c => c.reasons.map(r => `${r.v > 0 ? '+' : ''}${r.v} ${r.text}`).join('\n');
+            h += `<div class="row"><span>${flagSVG(A, 14)} ${esc(A.name)} <span class="note">trust ${Math.round(trust(S, a, S.player))}, favours ${Math.round(fav)}</span></span>${called ? '<span class="note">refused</span>' : `<span class="btns">
+              <button data-act="cta:${w.id}:${a}:0:0" title="${esc(why(c0))}" class="${c0.ok ? 'primary' : ''}">Call (${c0.score >= 0 ? '+' : ''}${c0.score})</button>
+              ${defensive ? '' : `<button data-act="cta:${w.id}:${a}:1:0" title="${esc(why(cp))}\n\nIf the peace gives them no land, their trust in us falls by 20." class="${cp.ok ? 'primary' : ''}">Promise land (${cp.score >= 0 ? '+' : ''}${cp.score})</button>`}
+              ${fav >= 10 ? `<button data-act="cta:${w.id}:${a}:${defensive ? 0 : 1}:1" title="${esc(why(cf))}\n\nSpends 10 favours." class="${cf.ok ? 'primary' : ''}">Call in favours (${cf.score >= 0 ? '+' : ''}${cf.score})</button>` : ''}</span>`}</div>`; }
+        }
         else h += `<div class="btns"><button class="primary" data-act="peaceWin:${w.id}" title="A separate peace with the enemy leader: concessions or a white peace take us out of the war">Negotiate a separate peace</button></div>`;
         h += '</div>';
       }
@@ -794,7 +816,18 @@ function renderWorld(force) {
   h += `<p>Imperial authority ${H.ia.toFixed(0)}/100</p><div class="bar"><i style="width:${H.ia}%"></i></div><p class="note">${mem.length} members. Authority grows slowly in peace and falls when princes fight each other, heretics sit in the Diet, or foreigners hold imperial land.</p>`;
   { const v = electorVotes(S); h += `<p>Next reform: <b>${reformCost(S)}</b> authority, a majority of electors, and 10 years since the last. Electors in favour: <b>${v.yes}/${v.total}</b> ${v.who.map(([t, y]) => `<span class="pill ${y ? 'ok' : 'bad'}" title="${esc(S.nations[t].name)}">${t}</span>`).join(' ')}</p><ol class="reforms">`; }
   HRE_REFORMS.forEach((r, k) => { h += `<li class="${k < H.reforms.length ? 'done' : k === H.reforms.length ? 'next' : ''}"><b>${esc(r.name)}</b><br><span class="note">${esc(r.text)}</span></li>`; });
-  h += `</ol>${me?.emperor && next ? `<button class="primary" data-act="reform" ${H.ia >= reformCost(S) ? '' : 'disabled'}>Pass ${esc(next.name)}</button>` : ''}</section>`;
+  h += `</ol>${me?.emperor && next ? `<button class="primary" data-act="reform" ${H.ia >= reformCost(S) ? '' : 'disabled'}>Pass ${esc(next.name)}</button>` : ''}`;
+  { // the next election: whom each elector backs, and our own vote when we are one
+    const V = H.votes || {}, tally = {}; for (const c of Object.values(V)) if (c) tally[c] = (tally[c] || 0) + 1;
+    h += `<h4>Imperial election</h4><p class="note">When the Emperor dies, the candidate with most elector votes is elected. Electors weigh opinion, alliances, marriages, faith and the Emperor's authority each year.</p><table class="tbl"><tr><th>Elector</th><th>Votes for</th></tr>`;
+    for (const e of alive(S).filter(n => n.elector && n.hre)) {
+      const c = S.nations[V[e.tag]];
+      h += `<tr><td>${flagSVG(e, 14)} ${esc(e.name)}</td><td>${e.tag === S.player
+        ? `<select data-change="hreVote">${imperialCandidates(S).filter(x => x.tag !== e.tag).sort((a, b) => b.dev - a.dev).map(x => `<option value="${x.tag}" ${x.tag === V[e.tag] ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`
+        : c ? `${flagSVG(c, 14)} ${esc(c.name)}` : '—'}</td></tr>`;
+    }
+    h += `</table><p>Standing: ${Object.entries(tally).sort((a, b) => b[1] - a[1]).map(([t, k]) => `${esc(S.nations[t]?.name || t)} <b>${k}</b>`).join(', ') || '—'}</p></section>`;
+  }
   const P = S.papacy || { inf: {} }, ctrl = S.nations[P.controller];
   const top = Object.entries(P.inf).filter(([t]) => S.nations[t]?.alive && S.nations[t].rel === 'catholic').sort((a, b) => b[1] - a[1]).slice(0, 6);
   if (me && RL.canDismantle(S, me)) h += `<section><h3>Dismantle the Empire</h3><p class="note">We hold the Emperor's capital and every elector capital not allied to us.</p><button data-act="dismantleHRE">Dismantle the Holy Roman Empire</button></section>`;
