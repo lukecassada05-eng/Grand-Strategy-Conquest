@@ -177,10 +177,13 @@ straight from disk won't work, because browsers block `fetch()` on `file://`.
 
 ### The EU4 1444 data (the `eu4 info` folder)
 The map, the realms, the missions and many decisions now come from the EU4 1444 tables kept next to the repository in `eu4 info`.
-- **Provinces:** each of the 3,272 EU4 provinces is placed on one of our map's provinces (`tools/eu4/apply_map.py`).
-  - Every province carries its EU4 name, owner, cores, claims, base tax/production/manpower, trade good, trade node, religion, culture, centre of trade and HRE membership.
-  - The MapChart owner colours decide which country a province goes to; inside a country, places are matched by geography.
-  - About 160 small map provinces have no EU4 counterpart and stay as empty filler.
+- **Provinces:** the map is the reference map's own EU4 shapes, and each shape is matched to its EU4 province (`tools/eu4/match.py`).
+  - The MapChart owner colours decide which country holds each shape. Within a country, EU4 provinces are placed by their names: Natural Earth and GeoNames places, with alternate and historical names, plus a short list of regions and islands (`tools/eu4/locate.py`).
+  - Each country's real-world layout is fitted onto its shapes, with an affine fit plus a local correction from the provinces whose names were found, so the map's stretching (Scandinavia, the Baltic) does not scramble names.
+  - Island fragments join the province beside them. Countries with more EU4 provinces than shapes have their largest shapes split.
+  - Tiny islands such as Malta are kept and drawn a little larger. Narrow straits (the Sound, the Bosporus, Messina) stay open water.
+  - Every province carries its EU4 name, owner, cores, claims, base tax, production and manpower, trade good, trade node, religion, culture, centre of trade and HRE membership.
+  - Land the EU4 list leaves out (empty frontier in Siberia, Australia, the Amazon) stays unowned and is named after the EU4 area it borders.
 - **States:** the 823 EU4 areas, with the regions, subcontinents and continents above them, are used by missions and decisions.
 - **Countries:** all 665 EU4 countries, with their government reforms, rank, technology group, ruler, armies, fleets, treasury, prestige and stability.
   - Subjects (unions, vassals, tributaries, appanages) and the Empire (electors, the Emperor, free cities) come from the same tables.
@@ -204,9 +207,56 @@ The map, the realms, the missions and many decisions now come from the EU4 1444 
   - Aggressive expansion: 0.6 per development, counted up to 30.
   - Core cost: 10 administrative power per development, counted up to 30, and 10% less with a claim.
   - Prestige decays 5% a year (Great Powers 4%).
-- **Rebuilding:** `npm run build:eu4` runs the three scripts again (`npm run build:map` runs it at the end). The map as `build-map.mjs` wrote it is kept in `tools/data/eu4/world_base.json`.
+- **Japan:** the Ashikaga shogunate starts with every daimyo the EU4 list names.
+- **1444 events:** the Surrender of Maine hands over the one province of Maine. The Sale of the Neumark sells Brandenburg the Order's two provinces there (Neumark and Dramburg).
+- **Imperial elections:** every elector backs a candidate at all times, and the Empire window shows who.
+  - Electors weigh opinion, alliances, marriages, rivalries, faith, the Emperor's authority, development and prestige, and may not vote for themselves.
+  - As an elector, the player picks their vote from a list.
+  - When the Emperor dies, the candidate with most votes wins.
+- **Mission rewards:** rewards are read from the mission list.
+  - Rewards read: monarch power, prestige, claims, timed modifiers, base development (including the capital's), ducats, casus belli, mercantilism, army and navy tradition, ruler skills, reform progress and legitimacy.
+  - Where a reward uses mechanics the game lacks, the mission gives 50 monarch power of its kind and 10 prestige, and says so.
+- **Technology** (`reference/eu4_technology_levels.Rmd`, `public/src/data/technology.js`): every level from 1 to 32 in administrative, diplomatic and military technology has its year and what it unlocks, shown in the Court panel.
+  - Buildings unlock by technology:
+    - Administrative: temple 4, workshop 6, courthouse 8, manufactory 11, university 17, cathedral 19, furnace 21, town hall 22.
+    - Diplomatic: marketplace 4, trade depot 15.
+    - Military: barracks 6, training fields 16.
+  - Idea group slots open at administrative 5, 7, 10, 14, 18, 22, 25 and 29.
+  - Administrative technology brings production efficiency, governing capacity and administrative efficiency (cheaper cores, less aggressive expansion). Diplomatic technology brings trade efficiency, colonial range, naval force limit and naval morale.
+  - Military tactics, land morale and combat width follow the military levels: tactics from 0.5 to 3.75, morale from 2 to 5.5, width from 15 to 40.
+  - Technology cost uses each level's year for the ahead-of-time penalty.
+- **Rebuilding:** `npm run build:eu4` (`tools/eu4/build.sh`) runs the whole chain: geometry and owners of the reference map, locate, match, `build-map.mjs`, apply, missions and decisions.
+  - It needs Python with numpy, scipy, Pillow, `reverse_geocoder` and `geonamescache`.
+  - `npm run build:map` fetches the source data first.
   - To refresh the tables from the CSVs, run `python3 tools/eu4/extract.py` first.
   - It writes `missions.json` and `decisions.json`, which keep the raw requirement text and are not committed.
+
+### Trust, favours, calls to arms and a careful AI (EU4 Diplomacy PDF)
+- **Trust** (0–100): each realm trusts each other one.
+  - It drifts back to 50, or to 70 for a subject towards its overlord and 30 between rivals.
+  - Answering a call raises it.
+  - Refusing a call lowers it: −20 for a defensive call, −5 for an offensive one.
+  - A separate peace costs −10 with everyone left in the war.
+  - A broken promise of land costs −20.
+  - Below 30 trust, the AI will not ally.
+- **Favours** build up while fighting beside a war leader. Calling them in (10 favours) adds +25 to a call to arms.
+- **Personalities** come with the ruler's skills: balanced, aggressive, cautious, diplomat, honourable or greedy. They change how bold the AI is, how readily it allies and how it answers calls.
+- **Calls to arms are weighed openly:** trust, opinion of the caller and of the enemy, whether the war is defensive, rivals, royal marriages, other wars, war exhaustion, stability, distance, the strength of each side, a promise of land and favours called in. Truces, alliances with the enemy and being its subject rule a call out.
+  - Defensive allies are called automatically. A defensive refusal ends the alliance and costs the refuser 25 prestige.
+  - The AI calls its allies into its own wars and promises land to those bordering the target.
+  - As war leader you call each ally from the war panel: plain, with a promise of land, or calling in favours. The score and its reasons are shown on each button.
+  - A diplomacy page shows trust, favours, the ruler's personality and who would likely defend that realm if you attacked.
+- **The AI looks before it leaps:** before declaring, it counts everyone likely to join on each side, with their odds and distance: allies weighing the call, guarantors, the Emperor, coalitions, great powers, subjects and overlords.
+  - It needs a 1.4:1 edge, adjusted by personality, and more when its aggressive expansion is high or a great power would probably defend.
+  - It waits six years after a peace and rarely starts a new war within eight years of its last.
+  - The AI now gets the claims missions give it, including those on every neighbouring province or area. This careful logic is what keeps it from using them all.
+- **Aggressive expansion (EU4 1.37):**
+  - Base: development, counted up to 30, × 0.6 for each province taken.
+  - Casus belli: conquest 100%, holy war and imperialism 75%, reconquest 25%.
+  - Observer: same religion +50%, other religious group −50%, same culture +50%, both in the Empire +50%; falls off with distance in steps of 100 km. An ally feels two thirds of it, a subject a tenth.
+  - Forcing a vassal costs 0.5 per development and a union 0.2.
+  - A war without a casus belli gives +20 AE to every realm nearby, −2 stability and +2 war exhaustion.
+  - AE is now an opinion penalty point for point, as in EU4, and coalitions still form at 50.
 
 ## Project layout
 
