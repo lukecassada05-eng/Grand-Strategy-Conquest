@@ -9,6 +9,7 @@ import { devOf, isLand, provsOf, mod, alive, atWar, atWarWith, enemiesOf, warsOf
 import { recruit, moveArmy, menOf, canEnter, canRecruit, unitStats, newArmy, supplyLimit, fortLevel } from './military.js';
 import { aiMerchants } from './economy.js';
 import { techCost, devCost, forceLimit, regimentsOf, upkeep, startColony, coloniesActive, colonistsOf, BUILDINGS, buildingCost, canBuild, advisorPrice, startBuilding } from './economy.js';
+import { personalityOf, expectedSides } from './alliances.js';
 import { casusBelli, declareWar, hasTruce, warScore, buildDemand, acceptsPeace, makePeace, makeAlliance, breakAlliance, aiAcceptsAlliance } from './diplomacy.js';
 import { missionTargets, missionTagTargets } from './missions.js';
 import { aiStatecraft, mercCost } from './statecraft.js';
@@ -157,8 +158,9 @@ function war(S, n) {
   if (n.subjectOf || atWar(S, n.tag)) return;
   // realms recover between wars: stability, low war exhaustion, manpower, no debt spiral, and a few years of peace
   if (n.stab < 0 || n.warExhaustion > 3 || n.manpower < n.maxManpower * 0.5 || n.treasury < 0 || n.loans.length > 2) return;
-  if (S.day - (n.ai.lastPeace || -9999) < 365 * 4) return;
-  if (S.day - (n.ai.lastWar || -9999) < 365 * 5 && S.rng() < 0.85) return;
+  // a conservative AI: six years of peace after a war, rarely a new war within eight years of the last
+  if (S.day - (n.ai.lastPeace || -9999) < 365 * 6) return;
+  if (S.day - (n.ai.lastWar || -9999) < 365 * 8 && S.rng() < 0.9) return;
   const mt = missionTargets(S, n), mom = n.ai.momentum || {};
   const areaW = new Map(mt); for (const [a, w] of Object.entries(mom)) areaW.set(a, (areaW.get(a) || 0) + w * CONFIG.ai.historicalWeight);
   const wantProv = new Map();
@@ -167,7 +169,7 @@ function war(S, n) {
   const cands = new Set(neighbours(S, n.tag));
   for (const id of wantProv.keys()) { const o = S.provinces[id].own; if (o) cands.add(o); }
   let best = null, bv = 0;
-  const myStr = sideStrength(S, n.tag, null, false);
+  const pers = personalityOf(n);
   for (const t of cands) {
     const T = S.nations[t]; if (!T?.alive || t === n.tag) continue;
     if (n.allies.includes(t) || T.subjectOf === n.tag || n.subjectOf === t || hasTruce(S, n.tag, t)) continue;
@@ -184,15 +186,17 @@ function war(S, n) {
       else if (p.adj.some(j => S.provinces[j].own === n.tag)) value += d * 0.25;
     }
     if (value <= 0) continue;
-    const theirStr = sideStrength(S, t, n.tag, true);
-    const ratio = myStr / Math.max(0.5, theirStr);
+    // the AI counts everyone likely to come in on each side (allies weighing their call, guarantors, the Emperor,
+    // coalitions, great powers, subjects and overlords) before it declares, and plays it safe
+    const ex = expectedSides(S, n.tag, target), ratio = ex.att / Math.max(0.5, ex.def);
     const sengoku = cb === 'sengoku';
-    const need = CONFIG.ai.warRatio * (sengoku ? 0.6 : 1) * (mod(n, 'siege') > 0 ? 0.75 : 1) * (t === S.player ? 1.15 : 1);
+    const need = CONFIG.ai.warRatio * pers.war * (sengoku ? 0.6 : 1) * (mod(n, 'siege') > 0 ? 0.85 : 1) * (t === S.player ? 1.15 : 1) * ((n.ae && Object.values(S.nations).some(x => x.alive && (x.ae?.[n.tag] || 0) > 35)) ? 1.3 : 1);
     if (ratio < need) continue;
+    if ([...ex.defenders.keys()].some(d => S.nations[d]?.rank && S.nations[d].rank <= 3 && ex.defenders.get(d) > 0.5) && ratio < need * 1.5) continue;   // a great power likely to defend: only with a clear edge
     const v = value * (sengoku ? 4 : 1) * Math.min(3, ratio) / (1 + distTags(S, n.tag, t) / 1500) * (HIST_FRIENDS[n.tag + '|' + t] ?? 1) * (S.histFriends?.[n.tag + '|' + t] ? 0.2 : 1) * (S.histRivals?.[n.tag + '|' + t] ? 1.5 : 1);
     if (v > bv) { bv = v; best = { t, cb }; }
   }
-  if (best && bv > 8 && !hreForbidsWar(S, n.tag, best.t) && !shogunForbidsWar(S, n.tag, best.t)) declareWar(S, n.tag, best.t, best.cb);
+  if (best && bv > 18 && !hreForbidsWar(S, n.tag, best.t) && !shogunForbidsWar(S, n.tag, best.t)) declareWar(S, n.tag, best.t, best.cb);
 }
 
 function peace(S, n) {

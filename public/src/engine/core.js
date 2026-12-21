@@ -90,7 +90,7 @@ export function opinion(S, a, b) {
   if (S.histRivals?.[a + '|' + b]) o -= 25;
   if (S.histFriends?.[a + '|' + b]) o += 40;
   if (A.subjectOf === b || B.subjectOf === a) o += 30;
-  o -= 2 * (A.ae[b] || 0);
+  o -= A.ae[b] || 0;   // EU4: aggressive expansion is an opinion penalty, point for point
   if (atWarWith(S, a, b)) o -= 100;
   if (B.rank && B.rank <= 8 && (!A.rank || A.rank > 8)) o -= 10;
   if (B.rank === 1 && A.rank && A.rank <= 8) o -= 25;

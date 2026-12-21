@@ -1,6 +1,7 @@
 import { rankDiplomats } from './rank.js';
 import { startCB } from './eu4start.js';
 import { fortLevel } from './military.js';
+import { ctaScore, addTrust, addFavors, favors, trust, personalityOf } from './alliances.js';
 // Wars, call-to-arms, warscore, peace deals, aggressive expansion, coalitions,
 // alliances, rivals, subjects, HRE, great power intervention.
 import { CONFIG } from '../data/config.js';
@@ -44,8 +45,8 @@ export function declareWar(S, att, def, cb = null) {
   if (!A || !B || att === def || atWarWith(S, att, def)) return null;
   if (hasTruce(S, att, def)) return null; // truces cannot be broken
   cb = cb || casusBelli(S, att, def);
-  if (!cb) { A.stab = Math.max(-3, A.stab - 2); A.prestige -= 10; }
-  const w = { id: S.nextId++, name: `${A.name}–${B.name} War`, att: [att], def: [def], cb: cb || 'none', start: S.day, score: { A: 0, D: 0 }, tick: 0 };
+  if (!cb) { A.stab = Math.max(-3, A.stab - 2); A.prestige -= 10; A.warExhaustion = Math.min(20, (A.warExhaustion || 0) + 2); }   // EU4: −2 stability, +2 war exhaustion, +20 AE
+  const w = { id: S.nextId++, name: `${A.name}–${B.name} War`, att: [att], def: [def], cb: cb || 'none', start: S.day, score: { A: 0, D: 0 }, tick: 0, promised: {} };
   S.wars.push(w); invalidate(S);
   // break alliances across the line
   A.allies = A.allies.filter(t => t !== def); B.allies = B.allies.filter(t => t !== att);
@@ -57,11 +58,22 @@ export function declareWar(S, att, def, cb = null) {
   if (B.subjectOf && fights(def) && !w.att.includes(B.subjectOf)) join('def', B.subjectOf);
   for (const s of subjectsOf(S, att)) if (fights(s) && S.nations[s].subjectType !== 'march' && !w.def.includes(s)) join('att', s);
   // defensive allies
-  for (const t of B.allies.slice()) { if (w.att.includes(t) || hasTruce(S, t, att)) continue; if (t === S.player) { S.popups.push({ type: 'call', title: 'Call to Arms', text: `${B.name} calls us to defend against ${A.name}.`, war: w.id, side: 'def', tag: t }); continue; } if (S.rng() < D.allyCallChance && !atWarWith(S, t, def)) join('def', t); }
+  // defensive allies are called at once; each weighs the call (trust, opinion, odds, distance, other wars)
+  for (const t of B.allies.slice()) { if (w.att.includes(t) || w.def.includes(t) || hasTruce(S, t, att)) continue;
+    if (t === S.player) { S.popups.push({ type: 'call', title: 'Call to Arms', text: `${B.name} calls us to defend against ${A.name}.`, war: w.id, side: 'def', tag: t, caller: def }); continue; }
+    const c = ctaScore(S, t, def, att, true, { war: w });
+    if (c.ok) { join('def', t); addTrust(S, def, t, 5); }
+    else refuseCall(S, w, t, def, true, c); }
   // guarantors defend
   for (const g of Object.values(S.nations)) if (g.alive && g.guarantees?.includes(def) && !w.att.includes(g.tag) && !w.def.includes(g.tag) && g.tag !== S.player && S.rng() < 0.8) join('def', g.tag);
   // offensive allies (less reliable)
-  for (const t of A.allies.slice()) { if (w.def.includes(t) || t === S.player || w.def.some(x => hasTruce(S, t, x))) continue; if (S.rng() < 0.5 && opinion(S, t, def) < 20) join('att', t); }
+  // offensive allies: the AI calls them, promising land to those that border the target; the player calls its own
+  // allies from the war panel (callToArms below)
+  if (att !== S.player) for (const t of A.allies.slice()) { if (w.def.includes(t) || w.att.includes(t) || w.def.some(x => hasTruce(S, t, x))) continue;
+    const promise = provsOf(S, def).some(id => S.provinces[id].adj.some(j => S.provinces[j]?.own === t));
+    if (t === S.player) { S.popups.push({ type: 'call', title: 'Call to Arms', text: `${A.name} calls us to join its war on ${B.name}${promise ? ', and promises us land from it' : ''}.`, war: w.id, side: 'att', tag: t, caller: att, promise }); if (promise) w.promised[t] = true; continue; }
+    const c = ctaScore(S, t, att, def, false, { promise, war: w });
+    if (c.ok) { join('att', t); if (promise) w.promised[t] = true; addTrust(S, att, t, 3); } }
   // coalition against attacker
   if ((S.coalitions[att] || []).includes(def)) for (const t of S.coalitions[att]) if (t !== def && !w.att.includes(t) && !hasTruce(S, t, att)) join('def', t);
   // HRE: the emperor defends members from outsiders
@@ -72,12 +84,37 @@ export function declareWar(S, att, def, cb = null) {
   // great power intervention when a GP attacks a minor
   if (A.rank && A.rank <= 3 && (!B.rank || B.rank > 8)) for (const g of S.gp) { if (g === att || w.def.includes(g) || w.att.includes(g) || g === S.player) continue; const G = S.nations[g]; if (G.rivals.includes(att) && S.rng() < D.gpInterventionChance) { join('def', g); log(S, `${G.name} intervenes as a Great Power against ${A.name}.`, g, true); } }
   // opinion / AE for declaring
-  for (const n of alive(S)) if (n.tag !== att && distTags(S, n.tag, att) < D.aeRadiusKm && !cb) n.ae[att] = (n.ae[att] || 0) + 5;
+  for (const n of alive(S)) if (n.tag !== att && distTags(S, n.tag, att) < D.aeRadiusKm && !cb) n.ae[att] = (n.ae[att] || 0) + 20;
   const msg = `${A.name} declares war on ${B.name}${cb ? '' : ' without a casus belli'}.`;
   log(S, msg, att, true);
   if (w.def.includes(S.player) || w.att.includes(S.player)) S.popups.push({ type: 'info', title: 'War!', text: `${msg} ${w.att.length > 1 ? 'Joining them: ' + w.att.slice(1).map(t => S.nations[t].name).join(', ') + '. ' : ''}${w.def.length > 1 ? 'Defending: ' + w.def.slice(1).map(t => S.nations[t].name).join(', ') + '.' : ''}` });
   A.ai.lastWar = S.day;
   return w;
+}
+// an ally that turns down a call: a defensive refusal ends the alliance and costs prestige (EU4), and either way
+// the caller trusts it less
+export function refuseCall(S, w, ally, caller, defensive, c) {
+  const A = S.nations[ally], C = S.nations[caller]; if (!A || !C) return;
+  addTrust(S, caller, ally, defensive ? -20 : -5);
+  if (defensive) { breakAlliance(S, ally, caller); A.prestige = Math.max(-100, A.prestige - 25); }
+  const why = c?.reasons?.filter(r => r.v < 0).sort((a, b) => a.v - b.v).slice(0, 2).map(r => r.text.toLowerCase()).join(', ');
+  log(S, `${A.name} refuses ${C.name}'s call to arms${why ? ` (${why})` : ''}${defensive ? ' and the alliance ends' : ''}.`, ally, caller === S.player || ally === S.player);
+}
+// the player (or a war leader) calls an ally into a war: optionally promising land or calling in favours
+export function callToArms(S, warId, caller, ally, opts = {}) {
+  const w = S.wars.find(x => x.id === warId); if (!w) return 'No such war';
+  const side = w.att.includes(caller) ? 'att' : w.def.includes(caller) ? 'def' : null; if (!side) return 'We are not in that war';
+  if (w[side][0] !== caller) return 'Only the war leader can call allies';
+  const A = S.nations[ally]; if (!A?.alive || !S.nations[caller].allies.includes(ally)) return 'Not our ally';
+  if (w.att.includes(ally) || w.def.includes(ally)) return 'Already in the war';
+  if ((w.called ||= {})[ally]) return 'Already called; they refused';
+  const enemy = side === 'att' ? w.def[0] : w.att[0], defensive = side === 'def';
+  const c = ctaScore(S, ally, caller, enemy, defensive, { ...opts, war: w }); w.called[ally] = true;
+  if (opts.favor && favors(S, caller, ally) >= 10) addFavors(S, caller, ally, -10);
+  if (!c.ok) { refuseCall(S, w, ally, caller, defensive, c); return `${A.name} refuses: ${c.reasons.filter(r => r.v < 0).map(r => r.text).join(', ')}`; }
+  joinWar(S, warId, ally, side); if (opts.promise && !defensive) w.promised[ally] = true; addTrust(S, caller, ally, 5);
+  log(S, `${A.name} answers ${S.nations[caller].name}'s call to arms in the ${w.name}.`, ally, true);
+  return null;
 }
 export function joinWar(S, warId, tag, side) { const w = S.wars.find(x => x.id === warId); if (!w || w.att.includes(tag) || w.def.includes(tag)) return; w[side].push(tag); invalidate(S); const n = S.nations[tag]; n.allies = n.allies.filter(t => !(side === 'att' ? w.def : w.att).includes(t)); }
 
@@ -163,12 +200,22 @@ export function acceptsPeace(S, w, loserSide, cost) {
 }
 
 // aggressive expansion that observer n gains against taker for taking province p (×1.5 for land of the Empire, seen by princes)
+// aggressive expansion on an observer (EU4 1.37, Formulas & Core Mechanics §13): development (up to 30) × 0.6 per
+// province taken × the casus belli (conquest 100%, imperialism and holy war 75%, reconquest 25%) × (1 + AE impact)
+// × the observer's view: same religion +50%, other religious group −50%; same culture +50%; both in the Empire
+// +50%; falling off with distance; an ally feels two thirds of it, a subject a tenth
+const RGROUP = { catholic: 'c', protestant: 'c', reformed: 'c', orthodox: 'c', coptic: 'c', hussite: 'c', sunni: 'm', shiite: 'm', ibadi: 'm' };
 export function aeFor(S, n, taker, p, from, cb) {
   const T = S.nations[taker]; if (!T || n.tag === taker) return 0;
   const d = km(S.provinces[n.capital].ll, p.ll); if (d > D.aeRadiusKm) return 0;
-  let ae = Math.min(30, devOf(p)) * 0.6 * (1 - d / D.aeRadiusKm * 0.7) * (n.rel === T.rel ? 1.5 : 1) * (cb === 'none' ? 2 : cb === 'reconquest' ? 0.25 : cb === 'nationalism' ? 0.5 : ['holy_war', 'imperialism'].includes(cb) ? 0.75 : 1) * (1 + mod(T, 'ae'));
-  if (S.nations[from]?.hre && n.hre && !T.emperor) ae *= 1.5;
-  if (n.tag === from) ae *= 0.5;
+  const cbm = cb === 'reconquest' ? 0.25 : ['holy_war', 'imperialism'].includes(cb) ? 0.75 : cb === 'nationalism' ? 0.5 : 1;
+  const rel = n.rel === T.rel ? 1.5 : RGROUP[n.rel] && RGROUP[n.rel] === RGROUP[T.rel] ? 1 : 0.5;
+  const cul = n.culture && p.cul && n.culture === p.cul ? 1.5 : 1;
+  const hre = n.hre && p.hreLand ? 1.5 : 1;
+  const dist = 1 - Math.min(400, Math.round(d / 100) * 100 / 3) / 400 * 0.75;   // falls off with distance, rounded to 100s
+  let ae = Math.min(30, devOf(p)) * 0.6 * cbm * rel * cul * hre * dist * Math.max(0.1, 1 + mod(T, 'ae'));
+  if (n.allies.includes(taker)) ae *= 2 / 3;
+  if (n.subjectOf === taker) ae *= 0.1;
   return ae;
 }
 export function aePreview(S, w, winnerSide, items) {
@@ -194,6 +241,12 @@ export function makePeace(S, w, winnerSide, demand) {
     if (it.type === 'union' && S.nations[it.tag]?.alive) { const T = S.nations[it.tag]; T.subjectOf = W0.tag; T.subjectType = 'union'; T.subjectSince = 0; T.allies = []; log(S, `${W0.name} has enforced a personal union over ${T.name}.`, W0.tag, true); }
     if (it.type === 'release') { const T = S.nations[it.tag]; const ids = provsOf(S, L0.tag).filter(id => S.provinces[id].cores.includes(it.tag)); if (T && ids.length) { for (const id of ids) setOwner(S, id, it.tag); T.alive = true; T.capital = ids[0]; T.subjectOf = null; T.subjectType = null; T.treasury = 20; } }
   }
+  // forcing a vassal (0.5 per development) or a union (0.2) also alarms the neighbours (EU4)
+  for (const it of demand?.items || []) if ((it.type === 'vassal' || it.type === 'union') && S.nations[it.tag]) { const T = S.nations[it.tag], cap = S.provinces[T.capital], k = it.type === 'vassal' ? 0.5 / 0.6 : 0.2 / 0.6;
+    for (const n of alive(S)) { if (winners.includes(n.tag) || n.tag === it.tag) continue; const ae = aeFor(S, n, W0.tag, { ...cap, d: [Math.min(30, T.dev), 0, 0] }, T.tag, w.cb) * k; if (ae > 0) n.ae[W0.tag] = (n.ae[W0.tag] || 0) + ae; } }
+  // allies promised land and given none trust the war leader less
+  if (w.promised) for (const t of Object.keys(w.promised)) if (winners.includes(t) && !(demand?.provinces || []).some(x => x.to === t)) { addTrust(S, t, winners[0], -20); log(S, `${S.nations[t]?.name} was promised land by ${W0?.name} and received none.`, t, t === S.player || winners[0] === S.player); }
+  for (const t of winners.slice(1)) if (S.nations[t] && S.nations[winners[0]]) addTrust(S, winners[0], t, 5);
   // restore control everywhere
   for (const t of [...winners, ...losers]) for (const id of provsOf(S, t)) { setCtrl(S, id, t); S.provinces[id].siege = null; }
   // truces & exhaustion & prestige
@@ -275,28 +328,71 @@ export function integrate(S, overlord, subject) {
 export function makeAlliance(S, a, b) { const A = S.nations[a], B = S.nations[b]; if (!A.allies.includes(b)) A.allies.push(b); if (!B.allies.includes(a)) B.allies.push(a); }
 export function breakAlliance(S, a, b) { S.nations[a].allies = S.nations[a].allies.filter(t => t !== b); S.nations[b].allies = S.nations[b].allies.filter(t => t !== a); }
 
+// alliance acceptance (EU4 Diplomacy PDF): attitude (friendly or protective +50, threatened +20, neutral −20,
+// hostile −100), rivalry or a subject on either side −1000, common rival +10, royal marriage +10, trust (none below 30),
+// relative strength, diplomatic reputation and distance
 export function aiAcceptsAlliance(S, from, to) {
   const F = S.nations[from], T = S.nations[to];
-  if (T.allies.length >= D.maxAllies + (T.rank && T.rank <= 8 ? 1 : 0) + mod(T, 'allies') || T.rivals.includes(from) || atWarWith(S, from, to)) return false;
-  const commonRival = F.rivals.some(r => T.rivals.includes(r));
+  if (T.allies.length >= D.maxAllies + (T.rank && T.rank <= 8 ? 1 : 0) + mod(T, 'allies') || atWarWith(S, from, to)) return false;
+  if (T.rivals.includes(from) || F.rivals.includes(to) || F.subjectOf || T.subjectOf) return false;
+  if (trust(S, to, from) < 30) return false;
   const op = opinion(S, to, from);
-  const value = potentialStrength(S, from) / Math.max(1, potentialStrength(S, to));
-  return op + (commonRival ? 40 : 0) + Math.min(30, value * 20) + mod(F, 'diploRep') * 10 - distTags(S, from, to) / 60 > 25;
+  const threatened = alive(S).some(x => x.tag !== from && (T.ae?.[x.tag] || 0) >= 25 && potentialStrength(S, x.tag) > potentialStrength(S, to));
+  let v = op >= 100 ? 50 : op >= 50 ? 20 : op <= -50 ? -100 : -20;
+  if (threatened) v += 20;
+  if (F.rivals.some(r => T.rivals.includes(r))) v += 10;
+  if (T.marriages?.includes(from)) v += 10;
+  v += (trust(S, to, from) - 50) / 2;
+  v += Math.min(30, potentialStrength(S, from) / Math.max(1, potentialStrength(S, to)) * 20);
+  v += mod(F, 'diploRep') * 10 - distTags(S, from, to) / 60 + personalityOf(T).ally;
+  return v > 0;
 }
 
-export function emperorElection(S) {
-  const electors = alive(S).filter(n => n.elector), cands = alive(S).filter(n => n.hre && !n.subjectOf && (n.gov === 'monarchy') && n.rel === 'catholic');
-  if (!cands.length) return;
-  const votes = new Map();
-  for (const e of electors) {
+// Imperial elections (EU4): every elector backs a candidate at all times (shown in the Empire window), and the
+// candidate with most votes when the Emperor dies is elected. Candidates: Catholic monarchies of the Empire that
+// are not subjects. Electors may not vote for themselves. The player, when an elector, chooses their own vote.
+export const imperialCandidates = S => alive(S).filter(n => n.hre && !n.subjectOf && n.gov === 'monarchy' && n.rel === 'catholic');
+export function electorScore(S, e, c) {
+  let v = opinion(S, e.tag, c.tag) + c.dev / 10 + Math.max(0, c.prestige) / 4;
+  if (e.allies.includes(c.tag)) v += 50;
+  if (e.marriages?.includes(c.tag)) v += 25;
+  if (e.subjectOf === c.tag) v += 100;
+  if (e.rivals?.includes(c.tag) || c.rivals?.includes(e.tag)) v -= 100;
+  if (atWarWith(S, e.tag, c.tag)) v -= 200;
+  if (c.emperor) v += (S.hre?.ia || 0) / 2;          // a strong incumbent keeps the electors' loyalty
+  if (c.rel !== e.rel) v -= 50;
+  if (c.tag === 'HAB' && S.historyMode !== 'free' && S.date.y < 1740) v += 60;
+  return v;
+}
+export function electorVotesFor(S) {
+  S.hre ||= { ia: 30, reforms: [] }; S.hre.votes ||= {};
+  const cands = imperialCandidates(S), V = S.hre.votes;
+  for (const e of alive(S).filter(n => n.elector && n.hre)) {
+    const ok = c => c.tag !== e.tag;
+    if (e.tag === S.player && V[e.tag] && cands.some(c => c.tag === V[e.tag] && ok(c))) continue;   // the player's choice stands
     let best = null, bv = -1e9;
-    for (const c of cands) { let v = opinion(S, e.tag, c.tag) + c.dev / 10 + (c.tag === e.tag ? 30 : 0); if (c.tag === 'HAB' && S.historyMode !== 'free' && S.date.y < 1740) v += 80; if (c.emperor) v += (S.hre?.ia || 0); if (v > bv) { bv = v; best = c.tag; } }
-    votes.set(best, (votes.get(best) || 0) + 1);
+    for (const c of cands) if (ok(c)) { const v = electorScore(S, e, c); if (v > bv) { bv = v; best = c.tag; } }
+    V[e.tag] = best;
   }
-  let winner = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] || cands[0].tag;
+  for (const t of Object.keys(V)) if (!S.nations[t]?.alive || !S.nations[t].elector) delete V[t];
+  const tally = {}; for (const c of Object.values(V)) if (c) tally[c] = (tally[c] || 0) + 1;
+  return tally;
+}
+export function setElectorVote(S, voter, cand) {
+  const e = S.nations[voter]; if (!e?.elector) return 'Only electors vote';
+  if (cand === voter) return 'Electors may not vote for themselves';
+  if (!imperialCandidates(S).some(c => c.tag === cand)) return 'Not an eligible candidate (a Catholic monarchy of the Empire, not a subject)';
+  S.hre ||= { ia: 30, reforms: [] }; (S.hre.votes ||= {})[voter] = cand; return null;
+}
+export function emperorElection(S) {
+  const cands = imperialCandidates(S); if (!cands.length) return;
+  const tally = electorVotesFor(S);
   const prev = alive(S).find(n => n.emperor)?.tag;
+  let winner = Object.entries(tally).sort((a, b) => b[1] - a[1] || (b[0] === prev) - (a[0] === prev) || S.nations[b[0]].dev - S.nations[a[0]].dev)[0]?.[0];
+  if (!winner || !S.nations[winner]?.alive) winner = (cands.find(c => c.tag === prev) || cands.sort((a, b) => b.dev - a.dev)[0]).tag;
   for (const n of alive(S)) n.emperor = n.tag === winner;
-  if (prev) news(S, 'A New Emperor', `The electors have chosen ${S.nations[winner].name} as Holy Roman Emperor.`, winner); else log(S, `${S.nations[winner].name} has been elected Holy Roman Emperor.`, winner, true);
+  const k = tally[winner] || 0, tot = Object.values(tally).reduce((a, b) => a + b, 0);
+  if (prev) news(S, 'A New Emperor', `The electors have chosen ${S.nations[winner].name} as Holy Roman Emperor (${k} of ${tot} votes).`, winner); else log(S, `${S.nations[winner].name} has been elected Holy Roman Emperor.`, winner, true);
 }
 
 // ---------- peace negotiation (EU4-style: pick terms, see the warscore cost and the AE) ----------
@@ -442,6 +538,7 @@ export function separatePeace(S, w, leaving, demand) {
   for (const o of other) for (const id of provsOf(S, o)) { const p = S.provinces[id]; if (group.includes(p.ctrl)) { setCtrl(S, id, o); p.siege = null; } }
   const truceY = 5 + 0.1 * Math.min(100, demand?.cost || 0);
   for (const a of group) for (const b of other) { if (!S.nations[a] || !S.nations[b]) continue; S.nations[a].truces[b] = S.day + yrs(truceY); S.nations[b].truces[a] = S.day + yrs(truceY); }
+  for (const t of w[side]) if (!group.includes(t)) addTrust(S, t, leaving, -10);   // EU4: −10 trust with everyone left in the war
   w[side] = w[side].filter(t => !group.includes(t));
   log(S, `${L0.name} makes a separate peace with ${W0.name}${demand?.cost ? '' : ' (white peace)'} and leaves the ${w.name}.`, leaving, true);
   if (!w[side].length) S.wars = S.wars.filter(x => x !== w);

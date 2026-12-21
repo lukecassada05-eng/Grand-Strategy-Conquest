@@ -102,6 +102,11 @@ export function createState(world, opts = {}) {
   S.areas = {}; for (const [k, a] of Object.entries(AREAS)) S.areas[k] = resolveArea(S, a);
   // EU4 areas, regions, subcontinents and continents by name (a:, r:, s:, c:) for missions and decisions
   if (world.eu4geo) for (const [pre, key] of [['a:', 'areas'], ['r:', 'regions'], ['s:', 'subs'], ['c:', 'conts']]) for (const [k, ids] of Object.entries(world.eu4geo[key] || {})) S.areas[pre + k] = ids;
+  if (world.eu4) { // the 1444 events name exact provinces: Maine alone; the Neumark is the Order's two provinces there
+    const byName = nm => S.provinces.filter(p => p && p.k === 'l' && p.name === nm).map(p => p.id);
+    if (byName('Maine').length) S.areas.maine = byName('Maine');
+    if (byName('Kyoto').length) S.areas.kyoto = byName('Kyoto');
+    const nm = [...byName('Neumark'), ...byName('Dramburg')]; if (nm.length) S.areas.neumark = nm; }
   // trade: downstream DAG order
   buildTradeOrder(S);
   // institutions: none yet

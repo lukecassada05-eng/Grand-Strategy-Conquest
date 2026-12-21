@@ -16,7 +16,8 @@ import { initStatecraft } from './statecraft.js';
 import { makeNation } from './state.js';
 import { claimReach, connectedDeal, separatePeace, separateWillingness, subjectWarsMonth, startAnnex, annexMonth, sendDiplomat, diplomatsMonth, defendedEmpire, bestowGrace, demandUnlawful, graceMonth } from './diplomacy.js';
 import { initRanks, ranksMonth, raiseRank } from './rank.js';
-import { diplomacyMonth, diplomacyYear, declareWar, casusBelli, makePeace, buildDemand, acceptsPeace, aiAcceptsAlliance, makeAlliance, breakAlliance, joinWar, warScore, hasTruce, emperorElection, integrate, peaceOptions, peaceAcceptance } from './diplomacy.js';
+import { diplomacyMonth, diplomacyYear, declareWar, casusBelli, makePeace, buildDemand, acceptsPeace, aiAcceptsAlliance, makeAlliance, breakAlliance, joinWar, warScore, hasTruce, emperorElection, integrate, peaceOptions, peaceAcceptance, setElectorVote, refuseCall, callToArms } from './diplomacy.js';
+import { addTrust, trustMonth } from './alliances.js';
 import { aiNationMonth, aiArmies } from './ai.js';
 import { missionsMonth, completeMission, goalMet, treeOf } from './missions.js';
 import { eventsMonth, resolveEvent } from './events.js';
@@ -27,6 +28,7 @@ import * as DC from './decisions.js';
 import * as NV from './navy.js';
 import * as STATES from './states.js';
 import * as EU from './eu4start.js';
+import { techFx } from '../data/technology.js';
 
 export function initGame(S) {
   indexOwners(S);
@@ -130,6 +132,8 @@ export function tick(S) {
     economyMonth(S); militaryMonth(S); diplomacyMonth(S); missionsMonth(S); eventsMonth(S); rulersMonth(S); religionMonth(S);
     for (const n of alive(S)) { SC.estatesMonth(S, n); SC.missionaryMonth(S, n); SC.diplomacyExtrasMonth(S, n); }
     RL.hreMonth(S); RL.papacyMonth(S); RL.mandateMonth(S); RL.rebelsMonth(S); RL.shogunMonth(S); RL.doomMonth(S); DC.decisionsMonth(S); NV.navyMonth(S); LG.lateMonth(S); ST.staticsMonth(S); DLC.dlcMonth(S); annexMonth(S); diplomatsMonth(S); buildingsMonth(S); ranksMonth(S); graceMonth(S); GV.governmentMonth(S); subjectWarsMonth(S);
+    trustMonth(S);
+    for (const n of alive(S)) { const fx = techFx(n); if (Object.keys(fx).length) addMod(S, n, 'Technology', 2, fx); }   // national bonuses of the technology levels reached
     if (S.date.m % 6 === 1) for (const n of alive(S)) SC.refreshIdeaMods(S, n);
     if (S.date.m === 1) { ideasYear(S); STATES.statesYear(S); SC.generalsYear(S); diplomacyYear(S); rankGreatPowers(S); pickRivals(S); historyYear(S); spawnsYear(S); heirsYear(S); LG.lateYear(S); ST.staticsYear(S); DLC.dlcYear(S); }
   }
@@ -224,6 +228,8 @@ export const act = {
   takeLoan: S => ECO.takeLoan(S, S.nations[S.player]),
   reduceInflation: S => ECO.reduceInflation(S, S.nations[S.player]),
   mercantilism: S => ECO.promoteMercantilism(S, S.nations[S.player]),
+  hreVote: (S, cand) => setElectorVote(S, S.player, cand),
+  callToArms: (S, warId, ally, promise, favor) => callToArms(S, +warId, S.player, ally, { promise: !!promise, favor: !!favor }),
   seizeLand: S => LG.seizeLand(S, S.nations[S.player]),
   grantLand: (S, e) => LG.grantLand(S, S.nations[S.player], e),
   goldenEra: S => LG.startGoldenEra(S, S.nations[S.player]),
@@ -274,7 +280,9 @@ export const act = {
     if (popup.type === 'event') resolveEvent(S, popup, choice);
     if (popup.type === 'peace') { const w = S.wars.find(x => x.id === popup.war); if (w && choice === 0) makePeace(S, w, popup.side, popup.demand); }
     if (popup.type === 'call' && choice === 0) { joinWar(S, popup.war, S.player, popup.side); if (popup.defendEmpire) defendedEmpire(S, S.nations[S.player]); }
-    if (popup.type === 'call' && choice === 1) { const n = S.nations[S.player]; n.prestige -= 10; const w = S.wars.find(x => x.id === popup.war); if (w) breakAlliance(S, S.player, w.def[0]); }
+    if (popup.type === 'call' && choice === 0 && popup.promise) { const w = S.wars.find(x => x.id === popup.war); if (w) (w.promised ||= {})[S.player] = true; }
+    if (popup.type === 'call' && choice === 0 && popup.caller) addTrust(S, popup.caller, S.player, 5);
+    if (popup.type === 'call' && choice === 1) { const w = S.wars.find(x => x.id === popup.war); if (w) refuseCall(S, w, S.player, popup.caller || (popup.side === 'att' ? w.att[0] : w.def[0]), popup.side === 'def', null); }
   },
 };
 

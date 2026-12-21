@@ -1,5 +1,6 @@
 // Great institutions of the world: the Holy Roman Empire, the Papacy, the Mandate of Heaven,
 // and what happens when rebels win (pretenders take the throne, separatists break away).
+import { electorVotesFor } from './diplomacy.js';
 import { integrate } from './diplomacy.js';
 import { alive, log, addMod, provsOf, devOf, setOwner, setCtrl, atWar, atWarWith, opinion, invalidate, areaShare, isLand, mod } from './core.js';
 import { newRuler } from './state.js';
@@ -24,6 +25,7 @@ export function hreMonth(S) {
   if (S.hre.dissolved) return;
   const emp = emperorOf(S), mem = hreMembers(S);
   if (!emp) return;
+  if (S.date.m === 1 || !S.hre.votes) electorVotesFor(S);   // electors weigh their votes each year
   // imperial authority: grows in peace, shrinks when princes fight each other or the Emperor is not Catholic
   // IA gainers (reference): many princes, free cities; losers: heretic princes, foreigners holding imperial land
   const free = mem.filter(m => m.gov === 'republic' && provsOf(S, m.tag).length <= 1).length;
@@ -184,9 +186,13 @@ function rebelsWin(S, n, h) {
 const inJapan = (S, n) => { const p = S.provinces[n.capital]; return p && p.ll[0] > 128.5 && p.ll[0] < 146 && p.ll[1] > 30 && p.ll[1] < 42 && n.gov !== 'tribal'; };
 export const daimyos = S => alive(S).filter(n => n.daimyo === S.shogun?.tag && n.tag !== S.shogun?.tag);
 export function shogunInit(S) {
-  const sh = S.nations.ASH?.alive ? 'ASH' : null; if (!sh) return;
+  // the EU4 data names the Shogun as the overlord of the daimyos; otherwise the Ashikaga
+  const N = S._eu4?.nations || {};
+  const fromData = Object.values(N).find(d => d.subjectType === 'daimyo' && S.nations[d.overlord]?.alive)?.overlord;
+  const sh = fromData || ['ASH', 'ASK'].find(t => S.nations[t]?.alive); if (!sh) return;
   S.shogun = { tag: sh, authority: 35 }; // the Sengoku: a weak shogun, daimyos at each other's throats
-  for (const n of alive(S)) if (n.tag !== sh && inJapan(S, n)) n.daimyo = sh;
+  for (const n of alive(S)) if (n.tag !== sh && (N[n.tag]?.subjectType === 'daimyo' && N[n.tag].overlord === sh || !fromData && inJapan(S, n))) n.daimyo = sh;
+  S.nations[sh].shogunate = true;
 }
 export function shogunMonth(S) {
   const G = S.shogun; if (!G || G.unified) return;

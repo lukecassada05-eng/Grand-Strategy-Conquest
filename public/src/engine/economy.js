@@ -7,6 +7,7 @@ import { devOf, isLand, provsOf, mod, addMod, log, setOwner, alive, atWar, armyA
 import { navalUpkeep } from './navy.js';
 import { fortLevel } from './military.js';
 
+import { BUILDING_TECH, techYear } from '../data/technology.js';
 const E = CONFIG.economy;
 export const BUILDINGS = {
   temple: { name: 'Temple', fx: 'tax +40%' }, workshop: { name: 'Workshop', fx: 'production +50%' },
@@ -20,7 +21,9 @@ export const BUILDINGS = {
   trade_depot: { name: 'Trade Depot', fx: 'trade power +50%', req: 'marketplace', tech: 10 }, training_fields: { name: 'Training Fields', fx: 'manpower +50%', req: 'barracks', tech: 10 },
 };
 export const buildingCost = (b, n) => Math.round((BUILDINGS[b]?.req ? 300 : CONFIG.economy.buildingCost) * (1 + (n ? mod(n, 'buildCost') : 0)));
-export const canBuild = (n, p, b) => !p.bld[b] && !p.building && (!BUILDINGS[b].coal || (p.coal && n.inst.includes('industrialization'))) && n.tech.adm >= (BUILDINGS[b].req ? 0 : (BUILDINGS[b].tech || 0)) && (!BUILDINGS[b].req || (p.bld[BUILDINGS[b].req] && n.tech.adm >= BUILDINGS[b].tech));
+// each building needs the technology that unlocks it (data/technology.js)
+export const buildingTech = b => BUILDING_TECH[b] || ['adm', BUILDINGS[b]?.tech || 0];
+export const canBuild = (n, p, b) => { const [c, lv] = buildingTech(b); return !p.bld[b] && !p.building && (!BUILDINGS[b].coal || (p.coal && n.inst.includes('industrialization'))) && n.tech[c] >= lv && (!BUILDINGS[b].req || p.bld[BUILDINGS[b].req]); };
 // construction takes time: 12 months for most buildings, 60 for manufactories and furnaces (EU4 timings),
 // scaled by the buildTime modifier. One building at a time per province; it is lost if the province changes hands.
 export const buildMonths = (b, n) => Math.max(1, Math.round((['manufactory', 'furnace'].includes(b) ? 60 : 12) * Math.max(0.25, 1 + (n ? mod(n, 'buildTime') : 0))));
@@ -81,7 +84,7 @@ export function upkeep(S, n) { const c = regimentsOf(S, n.tag), u = CONFIG.milit
 export function techCost(S, n, cat) {
   // reference/eu4_engine_internals_1444.Rmd: base 600; +10% per year ahead of time; −5% per level behind the most
   // advanced neighbour (max −75%); +1% per year since each unembraced institution appeared (max +50% each)
-  const lvl = n.tech[cat] + 1, expectedYear = 1444 + (lvl - 3) * 11.5;
+  const lvl = n.tech[cat] + 1, expectedYear = techYear(cat, lvl);
   const ahead = Math.max(0, expectedYear - S.date.y) * 0.1;
   let best = 0; for (const t of neighbours(S, n.tag)) { const x = S.nations[t]; if (x?.alive) best = Math.max(best, x.tech[cat]); }
   const behind = Math.min(0.75, Math.max(0, best - n.tech[cat]) * 0.05);

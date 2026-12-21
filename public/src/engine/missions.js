@@ -157,7 +157,13 @@ export function rewardLines(r) {
   if (r.claimP?.length) out.push(`Permanent claims on ${r.claimP.length} province${r.claimP.length > 1 ? 's' : ''}`);
   if (r.nbrAreas) out.push('Permanent claims on every neighbouring area');
   if (r.nbrProvs) out.push('Claims on every neighbouring province');
-  if (r.provDev) for (const [, i, k] of r.provDev) out.push(`+${k} ${TYPE[['tax', 'production', 'manpower'][i]]} in a named province`);
+  if (r.provDev) for (const [id, i, k] of r.provDev) out.push(`+${k} ${TYPE[['tax', 'production', 'manpower'][i]]} in ${id === 'cap' ? 'the capital' : 'a named province'}`);
+  if (r.merc) out.push(`Mercantilism +${r.merc}`);
+  if (r.navyTradition) out.push(`Navy tradition +${r.navyTradition}`);
+  if (r.legitimacy) out.push(`Legitimacy +${r.legitimacy}`);
+  if (r.reformProgress) out.push(`Government reform progress +${r.reformProgress}`);
+  if (r.ruler) for (const [i, k] of r.ruler) out.push(`Ruler ${['administrative', 'diplomatic', 'military'][i]} skill +${k}`);
+  if (r.simple) out.push('(the EU4 reward uses mechanics this game does not have)');
   if (r.ducats) out.push(`${r.ducats} ducats`);
   if (r.armyTradition) out.push(`Army tradition +${r.armyTradition}`);
   if (r.cb) for (const [t, name, y] of r.cb) out.push(`“${name}” casus belli against ${t} for ${y} years`);
@@ -188,12 +194,18 @@ export function completeMission(S, n, m) {
   if (r.mod) addMod(S, n, r.mod.name, r.mod.years * 12, r.mod.fx);
   const claim = id => { const p = S.provinces[id]; if (!p || p.k !== 'l' || p.own === n.tag || !p.own && false) return; if (p.own && (S.nations[p.own]?.subjectOf === n.tag || n.allies.includes(p.own))) return; if (!p.claims.includes(n.tag)) p.claims.push(n.tag); };
   if (r.claimP) r.claimP.forEach(claim);
-  if ((r.nbrProvs || r.nbrAreas) && n.tag === S.player) { // (the AI picks its targets itself: a ring of claims on every neighbour would set all small realms at war) const mine = new Set(provsOf(S, n.tag)), nb = new Set();
+  // the AI gets these claims too; its war logic (engine/ai.js) is what keeps it from attacking every neighbour
+  if (r.nbrProvs || r.nbrAreas) { const mine = new Set(provsOf(S, n.tag)), nb = new Set();
     for (const id of mine) for (const j of S.provinces[id].adj || []) if (!mine.has(j) && S.provinces[j]?.k === 'l') nb.add(j);
     const pick = list => list;
     if (r.nbrAreas) { const keys = new Set(); for (const [k, ids] of Object.entries(S.areas)) if (k.startsWith('a:') && ids.some(id => nb.has(id))) keys.add(k); for (const k of pick([...keys], 1)) S.areas[k].forEach(claim); }
     else pick([...nb], 2).forEach(claim); }
-  if (r.provDev) for (const [id, i, k] of r.provDev) if (S.provinces[id]?.own === n.tag) S.provinces[id].d[i] += k;
+  if (r.provDev) for (const [id0, i, k] of r.provDev) { const id = id0 === 'cap' ? n.capital : id0; if (S.provinces[id]?.own === n.tag) S.provinces[id].d[i] += k; }
+  if (r.merc) n.mercantilism = Math.min(100, (n.mercantilism ?? 10) + r.merc);
+  if (r.navyTradition) n.navyTradition = Math.min(100, (n.navyTradition || 0) + r.navyTradition);
+  if (r.legitimacy) n.legitimacy = Math.min(100, (n.legitimacy ?? 50) + r.legitimacy);
+  if (r.reformProgress) n.reformProgress = (n.reformProgress || 0) + r.reformProgress;
+  if (r.ruler && n.ruler) for (const [i, k] of r.ruler) { const key = ['adm', 'dip', 'mil'][i]; if (n.ruler[key] != null) n.ruler[key] = Math.min(6, n.ruler[key] + k); else if (Array.isArray(n.ruler.stats)) n.ruler.stats[i] = Math.min(6, n.ruler.stats[i] + k); }
   if (r.ducats) n.treasury += r.ducats;
   if (r.armyTradition) n.armyTradition = Math.min(100, n.armyTradition + r.armyTradition);
   if (r.cb) { n.startCBs ||= {}; n.missionCBs ||= {}; for (const [t, name, y] of r.cb) { n.missionCBs[t] = { name, until: S.day + y * 365 }; if (/subjugat|union/i.test(name)) n.unionClaims = [...new Set([...(n.unionClaims || []), t])]; } }

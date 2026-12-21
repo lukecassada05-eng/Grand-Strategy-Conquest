@@ -7,6 +7,7 @@ import { addWarScore } from './diplomacy.js';
 import { rebelKind, doomVictory } from './realms.js';
 import { transportCap, seaBlocked, blockaded } from './navy.js';
 
+import { MIL_TACTICS, LAND_MORALE, COMBAT_WIDTH } from '../data/technology.js';
 const C = CONFIG.military;
 
 export function unitStats(n) {
@@ -20,9 +21,10 @@ export function unitStats(n) {
   for (const k in s) { s[k].fire *= americas; s[k].shock *= americas; }
   if (g === 'western') s.inf.fire *= 1.1;
   return {
-    units: s, tactics: 0.5 + 0.06 * t, discipline: 1 + mod(n, 'discipline'),
-    morale: (2 + 0.12 * t) * (1 + mod(n, 'morale') + (n.armyTradition || 0) / 200),
-    width: Math.min(40, 20 + Math.max(0, Math.round((t - 5) * 20 / 21))), // 20 at tech 1–5, 40 at tech 26
+    // military tactics, land morale and combat width by level (data/technology.js)
+    units: s, tactics: MIL_TACTICS[Math.min(32, t)], discipline: 1 + mod(n, 'discipline'),
+    morale: LAND_MORALE[Math.min(32, t)] * (1 + mod(n, 'morale') + (n.armyTradition || 0) / 200),
+    width: COMBAT_WIDTH[Math.min(32, t)],
   };
 }
 export const canRecruit = (n, type) => type !== 'art' || n.tech.mil >= 7;
