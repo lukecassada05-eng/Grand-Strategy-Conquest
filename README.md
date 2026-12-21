@@ -257,6 +257,19 @@ The map, the realms, the missions and many decisions now come from the EU4 1444 
   - Forcing a vassal costs 0.5 per development and a union 0.2.
   - A war without a casus belli gives +20 AE to every realm nearby, −2 stability and +2 war exhaustion.
   - AE is now an opinion penalty point for point, as in EU4, and coalitions still form at 50.
+- **Mission trees follow EU4's layout:**
+  - Columns and rows come from the 210 mission tree PDFs, stored as `tools/data/eu4/mission_layout.json`. Missions only in the CSV (variants for other DLC set-ups) are left out, which is what was scrambling the order.
+  - Each tooltip shows EU4's own requirement and reward lines (`public/data/mission_text.json`, loaded the first time a tree is opened), then what the game tracks (✓/✗) and the rewards it gives.
+  - More EU4 conditions are tracked: monetary power per month, navy tradition, battles won, government reforms, advisors, buildings, manufactories, centres of trade, no rebels, no Empire, and more.
+- **Colonial nations (`engine/colonies.js`):**
+  - Five finished colonies in a colonial region on another continent become a colonial nation under the mother country. Later colonies and conquests there go to it.
+  - The regions are Canada, Eastern America, Louisiana, Cascadia, California, Mexico, the Caribbean, Colombia, Peru, Brazil, La Plata and Australia.
+  - Names follow the mother country: Spanish Cuba, New Spain, New Granada and Peru; the Thirteen Colonies and British Canada; French Canada and Louisiana; Brazil; New Netherland; New Sweden; the Danish West Indies; and so on. Others get "<adjective> <region>".
+  - Colonial nations pay tariffs, fight in their mother country's wars and keep colonising. They cannot be annexed.
+- **Defence of subjects:**
+  - Every liege up the chain defends its vassals, marches, appanages and personal-union juniors. Tributaries are on their own.
+  - The Emperor now always defends princes of the Empire from outside attackers.
+  - The Shogun defends its daimyos from attackers outside the shogunate. Daimyo feuds are left alone.
 
 ## Project layout
 
