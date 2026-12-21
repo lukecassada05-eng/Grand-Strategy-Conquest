@@ -40,7 +40,7 @@ export const CONFIG = {
   },
 
   ai: {
-    warRatio: 1.15,            // our strength / their strength needed to declare
+    warRatio: 1.4,             // our side's expected strength / theirs (with likely allies on both) needed to declare
     missionWeight: 3, historicalWeight: 2,
     // "historical" | "plausible" | "free" — how hard the AI is pulled towards history
     historyMode: 'plausible',

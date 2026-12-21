@@ -38,7 +38,7 @@ export const IDEA_GROUPS = {
 };
 // groups only one kind of government can take
 export const groupAllowed = (n, id) => !IDEA_GROUPS[id].gov || IDEA_GROUPS[id].gov === n.gov || (id === 'horde' && n.techGroup === 'nomadic');
-export const IDEA_SLOT_TECH = [4, 7, 10, 13, 16, 19, 22, 25];
+export { IDEA_SLOTS as IDEA_SLOT_TECH } from './technology.js';   // 5, 7, 10, 14, 18, 22, 25, 29
 export const ideaCost = (n, taken) => Math.round(400 * (1 + 0.04 * taken) * Math.max(0.5, 1 + ((n.mods || []).reduce((s, m) => s + (m.fx.ideaCost || 0), 0))));
 
 // Policies: [id, name, category, group A, group B, effects]
