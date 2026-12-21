@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "description": "A fast, browser-based grand strategy game starting in 1444.",
   "scripts": {
-    "build:map": "node tools/fetch-data.mjs && node tools/build-map.mjs",
+    "build:map": "node tools/fetch-data.mjs && node tools/build-map.mjs && npm run build:eu4",
+    "build:eu4": "python3 tools/eu4/apply_map.py && python3 tools/eu4/missions.py && python3 tools/eu4/decisions.py",
     "sim": "node tools/headless.mjs",
     "serve": "npx --yes http-server public -p 8080 -c-1",
     "fetch:data": "node tools/fetch-data.mjs"

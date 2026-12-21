@@ -159,11 +159,54 @@ straight from disk won't work, because browsers block `fetch()` on `file://`.
   - Every 5–10 years Parliament sits. Put an issue forward and win support to 50% by bribing the members with ducats, manpower, monarch power, prestige, army tradition or noble loyalty, each worth +12%.
   - A failed or skipped session costs 20 prestige.
   - Acts last 10 years: Charting of the Colonies, Integration Act, Letters of Marque, Conscription Act, Expand the Bureaucracy, Navigation Act.
-- **Fabricating claims:** possible on a province bordering us or a subject, or a coastal province within 600 km of our coast. It takes a diplomat for 12 months. About 15% of forgeries are discovered (fewer with a good spy network), which angers the owner and costs 5 prestige.
+- **Fabricating claims** (now only a diplomat, no power): possible on a province bordering us or a subject, or a coastal province within 600 km of our coast. It takes a diplomat for 12 months. About 15% of forgeries are discovered (fewer with a good spy network), which angers the owner and costs 5 prestige.
 - **Dropdowns:** click Diplomats or Merchants in the top bar to see what each one is doing, and recall them from there.
 - **Trade:** as in EU4, the English Channel, Genoa and Venice are the three end nodes. Ragusa now flows to Venice and Genoa.
 - **Institutions:** as in EU4, you can embrace an institution for ducats once it is present in 10% of your development, and the cost falls as it spreads. It is taken up for free at 100%. The AI embraces when it can afford to.
 - **Straits:** the Dover–Calais crossing is gone. Armies need ships to cross the Channel.
+
+### Peace deals and subjects at war
+- **Connected land:** a peace deal can take any province touching the receiver's realm or touching another province taken in the same deal, so you can take land deep inside an enemy as long as the chain connects. Coasts within 600 km of the receiver's land still count.
+- **Separate peace:**
+  - The war leader can negotiate with any enemy member (the *Negotiate with* row in the peace window). A deal with the enemy leader ends the war. A deal with anyone else is a separate peace: only that realm and its subjects leave.
+  - A member that is not the war leader can make a separate peace with the enemy leader, by white peace or by offering concessions, to leave the war early.
+- **Subjects:** vassals, appanages and the junior partners of personal unions have no diplomatic power and keep no alliances or guarantees of their own.
+  - Subjects are drawn into every war their overlord fights. Marches join only its defensive wars, and tributaries stay out.
+  - A realm that becomes a subject while defending a war brings its new overlord into that war.
+- **Claims** cost only a diplomat (12 months), no diplomatic power.
+
+### The EU4 1444 data (the `eu4 info` folder)
+The map, the realms, the missions and many decisions now come from the EU4 1444 tables kept next to the repository in `eu4 info`.
+- **Provinces:** each of the 3,272 EU4 provinces is placed on one of our map's provinces (`tools/eu4/apply_map.py`).
+  - Every province carries its EU4 name, owner, cores, claims, base tax/production/manpower, trade good, trade node, religion, culture, centre of trade and HRE membership.
+  - The MapChart owner colours decide which country a province goes to; inside a country, places are matched by geography.
+  - About 160 small map provinces have no EU4 counterpart and stay as empty filler.
+- **States:** the 823 EU4 areas, with the regions, subcontinents and continents above them, are used by missions and decisions.
+- **Countries:** all 665 EU4 countries, with their government reforms, rank, technology group, ruler, armies, fleets, treasury, prestige and stability.
+  - Subjects (unions, vassals, tributaries, appanages) and the Empire (electors, the Emperor, free cities) come from the same tables.
+  - Daimyos stay under the Shogun.
+- **Diplomacy:** the alliances, guarantees, royal marriages and casus belli of 1444 come from the tables. Each 1444 casus belli lasts ten years.
+  - The 40 wars that ended in 1444 leave truces until 1449.
+  - The Hundred Years' War and the crusade against the Ottomans are over at the start, as in EU4.
+- **Missions:** all 209 EU4 mission trees (5,924 missions), with titles, columns and rows.
+  - Every country gets the tree EU4 gives it.
+  - Requirements and rewards are read from the mission list (`tools/eu4/missions.py`).
+    - Requirements read: provinces and areas to own, development, armies, navies, allies, subjects, religion, institutions, trade shares and the Empire.
+    - Rewards read: monarch power, prestige, claims on areas, regions or provinces, base development, ducats, casus belli and timed modifiers.
+  - About 40% of the missions ask for things the game does not have (estates' agendas, DLC mechanics). These need development growth and stability instead.
+  - Claims on every neighbouring province go to the player only: the AI picks its own targets.
+  - The AI moves through later rows no faster than one row every 8 years.
+- **Decisions:** 40 more formable nations from the EU4 list (`tools/eu4/decisions.py`). Each one needs its listed provinces, gives the rename and prestige, and grants any rank or claims the list names. The EU4 list also opens the existing decisions to the countries and cultures it names.
+- **Formulas** (from `EU4 Formulas and Core Mechanics.pdf`):
+  - Land force limit: 6 (subjects 3) + 0.1 per development + 0.5 per grain province, reduced by autonomy. Vassals add 1 + 10% of their own limit, marches 1 + 20%.
+  - Core provinces give 75% more manpower.
+  - Base tax: 1 ducat a year per point.
+  - Aggressive expansion: 0.6 per development, counted up to 30.
+  - Core cost: 10 administrative power per development, counted up to 30, and 10% less with a claim.
+  - Prestige decays 5% a year (Great Powers 4%).
+- **Rebuilding:** `npm run build:eu4` runs the three scripts again (`npm run build:map` runs it at the end). The map as `build-map.mjs` wrote it is kept in `tools/data/eu4/world_base.json`.
+  - To refresh the tables from the CSVs, run `python3 tools/eu4/extract.py` first.
+  - It writes `missions.json` and `decisions.json`, which keep the raw requirement text and are not committed.
 
 ## Project layout
 
@@ -203,7 +246,7 @@ tools/
 ## Common tasks
 
 * **Change balance**: `public/src/data/config.js`.
-* **Add or edit missions**: `public/src/data/missions.js` (goals and rewards are plain data).
+* **Add or edit missions**: the EU4 trees are generated into `public/src/data/missions_1444.js` by `tools/eu4/missions.py`; the older hand-written trees are in `public/src/data/missions.js`.
 * **Add events**: `public/src/data/events.js`.
 * **Regenerate the map** after editing `tools/data/*`: `npm run build:map` (needs `gcc`; it downloads the 40 MB admin-regions file the first time).
 * **Change province shapes**: edit `tools/reference/provinces.png` (one flat colour per province, black lines between them) or
@@ -224,7 +267,7 @@ modern names until we do a naming pass.
 
 ## Credits and legal
 
-All code, data tables, missions, ideas and event text are original to this project. No files, text or art from
+All code, ideas and event text are original to this project. The 1444 setup follows EU4 as factual data only: province and country names, numbers, owners, relations, mission titles and the structure of missions and decisions. No files, descriptive text or art from
 any commercial game are included.
 
 **Province reference map**: the province outlines in `tools/reference/` come from blank maps made with
