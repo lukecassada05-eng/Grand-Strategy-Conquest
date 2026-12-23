@@ -266,6 +266,9 @@ The map, the realms, the missions and many decisions now come from the EU4 1444 
   - The regions are Canada, Eastern America, Louisiana, Cascadia, California, Mexico, the Caribbean, Colombia, Peru, Brazil, La Plata and Australia.
   - Names follow the mother country: Spanish Cuba, New Spain, New Granada and Peru; the Thirteen Colonies and British Canada; French Canada and Louisiana; Brazil; New Netherland; New Sweden; the Danish West Indies; and so on. Others get "<adjective> <region>".
   - Colonial nations pay tariffs, fight in their mother country's wars and keep colonising. They cannot be annexed.
+- **Centres of trade:** EU4's level 1–3 centres add +5/+10/+25 trade power to their province. Levels 2 and 3 also raise the trade value made there by 10% and 25%. Missions that ask for one now check them.
+- **Flanking:** battle lines are centred, with cavalry on the wings. A regiment with no enemy opposite strikes only if an enemy is within its flanking range: infantry 1, cavalry and artillery 2.
+- **Centres of reformation:** once the Reformation begins, three Protestant centres appear in the Empire, and from 1536 three Reformed ones around Switzerland and France. Each converts Catholic provinces within reach, with nearby, poorer provinces turning fastest. They can't be converted while active and last up to a hundred years. Countries follow once most of their land has turned; the Emperor stays Catholic.
 - **Defence of subjects:**
   - Every liege up the chain defends its vassals, marches, appanages and personal-union juniors. Tributaries are on their own.
   - The Emperor now always defends princes of the Empire from outside attackers.
