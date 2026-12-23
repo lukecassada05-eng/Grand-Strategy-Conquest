@@ -177,6 +177,7 @@ function deploy(S, ids) {
   const w = st.width, cavSlots = Math.min(cav.length, Math.max(2, Math.floor(w / 3)));
   const front = [...inf.slice(0, w - cavSlots), ...cav.slice(0, cavSlots)];
   while (front.length < w && (inf.length + cav.length) > front.length) { const extra = [...inf, ...cav].find(r => !front.includes(r)); if (!extra) break; front.push(extra); }
+  { const c = front.filter(r => r.type !== 'cav'), k = front.filter(r => r.type === 'cav'); front.length = 0; front.push(...k.filter((_, i) => i % 2 === 0), ...c, ...k.filter((_, i) => i % 2 === 1)); }
   const backArt = [];
   for (const r of art) { if (front.length < w) front.push(r); else backArt.push(r); }
   const general = S.armies[leader]?.general || null;
@@ -209,7 +210,11 @@ function damage(S, X, Y, roll, phase) {
   const artMult = artCount > cap ? cap / artCount + 0.3 * (1 - cap / artCount) : 1;
   let total = 0;
   const tm = t => 1 + (X.n ? mod(X.n, { inf: 'infantry', cav: 'cavalry', art: 'artillery' }[t]) : 0);
-  for (const u of X.front) total += base * (u.str / 1000) * X.st.units[u.type][phase] * (u.type === 'art' ? artMult : 1) * tm(u.type);
+  // EU4 flanking: the line is centred; a regiment with nobody opposite can still strike if an enemy is within its
+  // flanking range (infantry 1, cavalry 2, artillery 2; +1 with the 'flanking' modifier), otherwise it idles
+  const nx = X.front.length, ny = Y.front.length, off = (nx - ny) / 2, fr = { inf: 1, cav: 2, art: 2 }, extra = X.n ? Math.round(mod(X.n, 'flanking') || 0) : 0;
+  X.front.forEach((u, i) => { const gap = ny ? Math.max(0, off - i, i - (off + ny - 1)) : 99; if (gap > (fr[u.type] || 1) + extra) return;
+    total += base * (u.str / 1000) * X.st.units[u.type][phase] * (u.type === 'art' ? artMult : 1) * tm(u.type); });
   if (phase === 'fire') for (const u of X.backArt) total += base * (u.str / 1000) * X.st.units.art.fire * C.artBackRowMult * artMult * tm('art');
   // military tactics = base tactics × discipline (reference/eu4_engine_internals_1444.Rmd)
   return total * X.st.discipline * X.dealt * Y.taken / (0.5 + Y.st.tactics * Y.st.discipline * 0.5) * 0.45;

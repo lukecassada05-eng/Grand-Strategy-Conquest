@@ -67,8 +67,7 @@ export function condCheck(S, n, c) {
     case 'navyTradition': return { text: `Navy tradition ${c[1]} (now ${Math.round(n.navyTradition || 0)})`, ok: (n.navyTradition || 0) >= c[1] };
     case 'noHRE': return { text: 'The Holy Roman Empire no longer exists', ok: !S.hre || !alive(S).some(x => x.emperor) };
     case 'noRebels': { const bad = provsOf(S, n.tag).some(id => (S.provinces[id].ctrl || n.tag).startsWith('REB')); return { text: 'No province held by rebels', ok: !bad }; }
-    case 'cot': { // the game has no centres of trade: a big market town with a marketplace stands in for one
-      const t = provsOf(S, n.tag).some(id => { const p = S.provinces[id]; return devOf(p) >= 10 + 5 * c[1] && (p.bld.marketplace || p.bld.trade_depot || p.bld.stock_exchange); }); return { text: `Own a level ${c[1]} centre of trade (a ${10 + 5 * c[1]}+ development province with a trade building)`, ok: t }; }
+    case 'cot': { const t = provsOf(S, n.tag).some(id => (S.provinces[id].cot || 0) >= c[1]); return { text: `Own a level ${c[1]} centre of trade`, ok: t }; }
     case 'advisor': { const v = n.adv?.[c[1]] || 0; return { text: `Employ a level ${c[2]} ${{ adm: 'administrative', dip: 'diplomatic', mil: 'military' }[c[1]]} advisor (now ${v})`, ok: v >= c[2] }; }
     case 'battles': return { text: `Win ${c[1]} battles (now ${n.battlesWon || 0})`, ok: (n.battlesWon || 0) >= c[1] };
     case 'reforms': { const k = (n.reforms || []).length; return { text: `Have ${c[1]} government reforms (now ${k})`, ok: k >= c[1] }; }

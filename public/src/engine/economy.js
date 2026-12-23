@@ -63,7 +63,9 @@ export function provinceProd(S, p, n) {
   if (p.g === 'gold') return p.d[1] * 0.6 * (1 - autonomy(p, n.tag)) / 12;
   return provinceGoods(p) * (S.prices[p.g] || 2.5) * (1 + mod(n, 'production') + (p.seat ? 0.1 : 0)) * (1 - autonomy(p, n.tag)) / 12;
 }
-export function tradePower(S, p, n) { return (devOf(p) * 0.2 + (p.coast ? 1 : 0)) * (p.tc ? 2 : 1) * (1 + (p.bld.marketplace ? 0.5 : 0) + (p.bld.trade_depot ? 0.5 : 0)) * (1 + mod(n, 'trade')) * (occupied(p) ? 0.5 : 1); }
+// EU4 centres of trade: level 1/2/3 give +5/+10/+25 provincial trade power (and level 2+ raise the goods produced there)
+export const COT_POWER = [0, 5, 10, 25];
+export function tradePower(S, p, n) { return (devOf(p) * 0.2 + (p.coast ? 1 : 0) + COT_POWER[p.cot || 0]) * (p.tc ? 2 : 1) * (1 + (p.bld.marketplace ? 0.5 : 0) + (p.bld.trade_depot ? 0.5 : 0)) * (1 + mod(n, 'trade')) * (occupied(p) ? 0.5 : 1); }
 
 // EU4 land force limit: (6 + 0.1 per development + 0.5 per grain province, less autonomy) × modifiers; subjects −3;
 // a vassal adds 1 + 10% of its own limit to its overlord's, a march 1 + 20% (cached monthly per nation)
@@ -101,7 +103,7 @@ function tradeMonth(S) {
   const N = S.nodes.length, local = new Float64Array(N), power = Array.from({ length: N }, () => new Map());
   for (const p of S.provinces) {
     if (!isLand(p) || p.node === undefined) continue;
-    local[p.node] += p.g === 'gold' ? 0 : provinceGoods(p) * (S.prices[p.g] || 2.5) / 12;
+    local[p.node] += p.g === 'gold' ? 0 : provinceGoods(p) * (1 + [0, 0, 0.1, 0.25][p.cot || 0]) * (S.prices[p.g] || 2.5) / 12;
     if (p.own) { const n = S.nations[p.own]; const t = tradePower(S, p, n) * (1 + (n.mercantilism ?? 10) * 0.005); power[p.node].set(p.own, (power[p.node].get(p.own) || 0) + t); }
   }
   for (const n of alive(S)) { const home = S.provinces[n.capital].node; power[home].set(n.tag, (power[home].get(n.tag) || 0) + 10 + n.tech.dip); n._trade = 0;

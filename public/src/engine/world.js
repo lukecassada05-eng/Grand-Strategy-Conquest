@@ -106,19 +106,39 @@ export function spawnsYear(S) {
   }
 }
 
-// Protestantism spreads after the Reformation; northern Europe converts.
+// EU4 centres of reformation: after 1517 three Protestant centres appear in the Empire, and from 1536 three Reformed
+// ones around Switzerland and France. Each converts Catholic provinces within reach, nearest and least developed first,
+// and lasts until nothing near it is left to turn (or a hundred years). Rulers follow once most of their land has turned.
+const COR_RANGE = 7; // degrees, about 600–700 km in Europe
+function pickCentres(S, rel, near, k, r, hre) {
+  const out = [], cand = S.provinces.filter(p => isLand(p) && p.r === 'catholic' && p.own && (!hre || p.hre) && Math.hypot(p.ll[0] - near[0], p.ll[1] - near[1]) < r)
+    .sort((a, b) => (devOf(b) - 3 * Math.hypot(b.ll[0] - near[0], b.ll[1] - near[1])) - (devOf(a) - 3 * Math.hypot(a.ll[0] - near[0], a.ll[1] - near[1])));
+  for (const p of cand) { if (out.length >= k) break; if (out.some(q => Math.hypot(q.ll[0] - p.ll[0], q.ll[1] - p.ll[1]) < 4)) continue; out.push(p); }
+  for (const p of out) { p.r = rel; (S.cors ||= []).push({ id: p.id, rel, from: S.date.y }); }
+  return out;
+}
 export function religionMonth(S) {
   if (!S.flags.reformation) return;
+  S.cors ||= [];
+  if (!S.flags.corProt) { S.flags.corProt = true; pickCentres(S, 'protestant', [11.5, 51.5], 3, 5, true); }
+  if (!S.flags.corRef && S.date.y >= 1536) { S.flags.corRef = true; pickCentres(S, 'reformed', [6.5, 47], 3, 4.5, false); log(S, 'Calvin\'s teaching takes hold: centres of the Reformed faith appear.', null, true); }
   const conv = [];
-  for (const p of S.provinces) {
-    if (!isLand(p) || p.r !== 'catholic' || p.ll[1] < 44 || p.ll[0] > 30) continue;
-    if (p.adj.some(j => S.provinces[j]?.r === 'protestant') && S.rng() < 0.012 * (p.ll[1] > 50 ? 2 : 0.6)) conv.push(p);
+  for (const c of S.cors) {
+    if (c.done) continue; const P = S.provinces[c.id];
+    if (P.r !== c.rel || S.date.y - c.from > 100) { c.done = true; continue; }
+    const near = S.provinces.filter(p => isLand(p) && p.r === 'catholic' && p.own && Math.hypot(p.ll[0] - P.ll[0], p.ll[1] - P.ll[1]) < COR_RANGE);
+    if (!near.length) { c.done = true; continue; }
+    // a few tries a month; low development and nearness make a province easier to turn, a Catholic owner with a strong church harder
+    for (let k = 0; k < 6; k++) { const p = near[Math.floor(S.rng() * near.length)], d = Math.hypot(p.ll[0] - P.ll[0], p.ll[1] - P.ll[1]);
+      const own = S.nations[p.own], resist = own && own.rel === 'catholic' && own.tag !== S.player ? (own.emperor || own.tag === S.papacy?.controller ? 0.4 : 0.75) : 1;
+      if (S.rng() < 0.3 * (1 - d / COR_RANGE) * (12 / (6 + devOf(p))) * resist) conv.push([p, c.rel]); }
   }
-  for (const p of conv) p.r = 'protestant';
+  for (const [p, rel] of conv) p.r = rel;
   if (S.date.m === 1) for (const n of alive(S)) {
-    if (n.rel !== 'catholic' || n.tag === S.player) continue;
-    const ids = provsOf(S, n.tag); let pd = 0, td = 0; for (const id of ids) { const q = S.provinces[id]; td += devOf(q); if (q.r === 'protestant') pd += devOf(q); }
-    if (pd > td * 0.5 && S.rng() < 0.3) { n.rel = 'protestant'; log(S, `${n.name} has converted to Protestantism.`, n.tag, true); }
+    if (n.rel !== 'catholic' || n.tag === S.player || n.emperor) continue;
+    const ids = provsOf(S, n.tag); const by = { protestant: 0, reformed: 0 }; let td = 0;
+    for (const id of ids) { const q = S.provinces[id]; td += devOf(q); if (q.r in by) by[q.r] += devOf(q); }
+    for (const rel of ['protestant', 'reformed']) if (by[rel] > td * 0.5 && S.rng() < 0.3) { n.rel = rel; log(S, `${n.name} has converted to the ${rel === 'protestant' ? 'Protestant' : 'Reformed'} faith.`, n.tag, true); break; }
   }
 }
 

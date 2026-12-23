@@ -243,11 +243,12 @@ export const mercCost = (n, count) => Math.round(18 * count * (1 + n.inflation) 
 export function sendMissionary(S, n, pid) {
   const p = S.provinces[pid]; if (p.own !== n.tag) return 'Not our province';
   if (p.r === n.rel) return 'Already of our faith';
+  if (S.cors?.some(c => c.id === pid && !c.done)) return 'A centre of reformation cannot be converted';
   n.missionary = { prov: pid, progress: 0 }; return null;
 }
 export function missionaryMonth(S, n) {
   const m = n.missionary; if (!m) return;
-  const p = S.provinces[m.prov]; if (!p || p.own !== n.tag || p.r === n.rel) { n.missionary = null; return; }
+  const p = S.provinces[m.prov]; if (!p || p.own !== n.tag || p.r === n.rel || S.cors?.some(c => c.id === m.prov && !c.done)) { n.missionary = null; return; }
   n.treasury -= 1;
   m.progress += Math.max(0.01, 0.03 + mod(n, 'missionary') - devOf(p) * 0.001);
   if (m.progress >= 1) { p.r = n.rel; n.missionary = null; if (n.tag === S.player) log(S, `${p.name} has converted to our faith.`, n.tag); }
