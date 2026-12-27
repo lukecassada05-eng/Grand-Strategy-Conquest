@@ -187,6 +187,52 @@ def country_line(t, kids, us_names):
         return ['ownN', int(m.group(1)), 'c:', ['North America' if any(k in tl for k in ('canada', 'america', 'cascadia', 'california', 'louisiana', 'mexico')) else 'South America']]
     m = re.search(r'the last (?:de)?centralization imperial reform', tl) or re.search(r'imperial reform .* (?:is enacted|has been passed)', tl)
     if m: return ['hreReforms', 7 if 'last' in tl else 1]
+    m = re.search(r'has at least (\d+)% crown land', tl)
+    if m: return ['crownland', int(m.group(1))]
+    m = re.search(r'has at least (\d+) absolutism', tl)
+    if m: return ['absolutism', int(m.group(1))]
+    m = re.search(r'has at least (\d+)% army professionalism', tl)
+    if m: return ['professionalism', int(m.group(1))]
+    m = re.search(r'has at least (\d+) innovativeness', tl)
+    if m: return ['innovativeness', int(m.group(1))]
+    m = re.search(r'does not own any province with at least (\d+) unrest', tl)
+    if m: return ['maxUnrest', int(m.group(1))]
+    if re.search(r'does not have an ongoing disaster', tl): return ['noDisaster']
+    if re.search(r'^is the papal controller', tl): return ['papal']
+    m = re.search(r'^has at least (\d+) ships', tl)
+    if m: return ['ships', int(m.group(1))]
+    m = re.search(r'has at least (\d+) mercenary regiments', tl)
+    if m: return ['mercs', int(m.group(1))]
+    m = re.search(r'army size of at least (\d+)% of its force limit', tl) or re.search(r'has (\d+)% of the force limit total army size', tl)
+    if m: return ['armyFL', int(m.group(1))]
+    m = re.search(r'has at least (\d+) naval force limit', tl)
+    if m: return ['navalFL', int(m.group(1))]
+    m = re.search(r'owns at least (\d+) provinces? with an? university', tl)
+    if m: return ['bldN', int(m.group(1)), 'university']
+    m = re.search(r'owns at least (\d+) provinces with the same trade building', tl)
+    if m: return ['bldN', int(m.group(1)), 'marketplace']
+    m = re.search(r'is employing any (administrative|diplomatic|military) advisor$', tl)
+    if m: return ['advisor', m.group(1)[:3], 1]
+    m = re.search(r'is employing every type of advisor of at least level (\d+)', tl)
+    if m: k = int(m.group(1)); return ['all', [['advisor', 'adm', k], ['advisor', 'dip', k], ['advisor', 'mil', k]]]
+    m = re.search(r'has at least (\d+) (clergy|nobility|burghers|nobles|cossacks|dhimmi|brahmins|vaisyas|rajput|maratha|jains|eunuchs|tribes) loyalty', tl)
+    if m: return ['estateLoyalty', {'nobles': 'nobility'}.get(m.group(2), m.group(2)), int(m.group(1))]
+    m = re.search(r'it is currently the (.+)$', tl)
+    if m:
+        ages = [a for a, k in (('discovery', 'discovery'), ('reformation', 'reformation'), ('absolutism', 'absolutism'), ('revolutions', 'revolution')) if k in m.group(1)]
+        if ages: return ['age', ages]
+    m = re.search(r'has converted at least (\d+) provinces', tl)
+    if m: return ['converted', int(m.group(1))]
+    m = re.search(r'(?:has increased its starting monthly income|monthly income has increased) by (?:at least )?(\d+)%', tl)
+    if m: return ['incomeGrowth', int(m.group(1))]
+    if re.search(r'religion is not in pagan group', tl): return ['notPagan']
+    m = re.search(r'owns at least (\d+) heathen or heretic provinces', tl)
+    if m: return ['infidelProvs', int(m.group(1))]
+    if re.search(r'^is not in a regency', tl): return ['adultRuler']
+    m = re.search(r'has at least (\d+) allies', tl)
+    if m: return ['allies', int(m.group(1))]
+    m = re.search(r'has at least (\d+) vassals', tl)
+    if m: return ['subjectsN', int(m.group(1))]
     m = re.search(r'gains at least (\d+) (administrative|diplomatic|military) power per month', tl)
     if m: return ['monthly', {'administrative': 'adm', 'diplomatic': 'dip', 'military': 'mil'}[m.group(2)], int(m.group(1))]
     m = re.search(r'has at least (\d+) navy tradition', tl)
@@ -281,6 +327,32 @@ def province_scope(ids, kids):
         if m: out.append(['provBld', ids, m.group(1)]); continue
     return out
 
+
+# "owns at least N provinces which:" — the filters the game can test; others are left out (so the count is lenient)
+def which_filters(kids):
+    f = []
+    for k in kids:
+        tl = k['t'].lower().strip().rstrip('.')
+        if re.search(r'(follows|has the same religion as|is of) (our|the country.s|its owner.s) religion|has our religion|same religion as', tl): f.append(['rel'])
+        elif re.search(r'is (?:a )?core', tl): f.append(['core'])
+        m = re.search(r'has (?:at least )?(\d+) (?:total )?development', tl)
+        if m: f.append(['dev', int(m.group(1))])
+        m = re.search(r'produces? ([a-z ]+?)(?: or ([a-z ]+))?$', tl)
+        if m and 'any' not in tl:
+            gs = [g.strip().replace(' ', '_') for g in (m.group(1), m.group(2)) if g]
+            gs = [{'naval supplies': 'naval_supplies', 'tropical wood': 'tropical_wood'}.get(g, g) for g in gs]
+            f.append(['goods', gs])
+        m = re.search(r'has (?:a|an|any) (tax|production|trade|manpower|government|fort) building', tl)
+        if m: f.append(['bld', {'tax': ['temple', 'cathedral'], 'production': ['workshop', 'counting_house'], 'trade': ['marketplace', 'trade_depot', 'stock_exchange'], 'manpower': ['barracks', 'training_fields'], 'government': ['courthouse', 'town_hall'], 'fort': ['fort']}[m.group(1)]])
+        if re.search(r'manufactory', tl): f.append(['bld', ['manufactory']])
+        if re.search(r'universit', tl): f.append(['bld', ['university']])
+        m = re.search(r'is (?:located )?in (?:the )?(.+?) (region|area|continent|super-region)$', tl)
+        if m:
+            nm = m.group(1).strip().title(); pre = {'region': 'r:', 'area': 'a:', 'continent': 'c:', 'super-region': 's:'}[m.group(2)]
+            f.append(['in', pre + nm])
+        if re.search(r'is a port|is coastal|has a port', tl): f.append(['coast'])
+    return f
+
 def compile_req(nodes, us_names, scope='us'):
     out = []
     for n in nodes:
@@ -341,6 +413,15 @@ def compile_req(nodes, us_names, scope='us'):
             if m:
                 ids = [x for x in (pid(m.group(1), True), pid(m.group(2) or '', True)) if x is not None]
                 if ids: out += province_scope(ids, kids); continue
+            m = re.search(r'owns? (?:or (?:its )?non-tributary subjects own )?at least (\d+) (core )?provinces?(?: in (?:the )?(.+?) (region|area|continent|super-region))? which$', tl)
+            if m:
+                f = which_filters(kids)
+                if m.group(2): f.append(['core'])
+                if m.group(3): f.append(['in', {'region': 'r:', 'area': 'a:', 'continent': 'c:', 'super-region': 's:'}[m.group(4)] + m.group(3).strip().title()])
+                out.append(['provsWhich', int(m.group(1)), f]); stats['ok'] += 1; continue
+            # a header naming our own country some other way ("The Mughals:", "Country:", "The country or its subjects:")
+            if not re.search(r'\d|any |every |all provinces|following|province|countr(y|ies) (in|that|which)|ally|subject which|estate|if |must|rival|neighbo', tl) and len(tl) < 45 and not kids_other(kids):
+                out += compile_req(kids, us_names, 'us'); continue
             unparsed[re.sub(r'\d+', 'N', tl)[:60]] += 1; continue
         c = country_line(t, kids, us_names)
         if c: out.append(c); stats['ok'] += 1
@@ -348,6 +429,8 @@ def compile_req(nodes, us_names, scope='us'):
             m = re.match(r'^(.+?) (?:or its non-tributary subjects )?owns? the following areas?: (.+)$', t)
             unparsed[re.sub(r'\d+', 'N', t)[:60]] += 1
     return merge_all(out)
+
+def kids_other(kids): return False
 
 def other_scope(tl, us_names):
     for nm in NAME2TAG:
