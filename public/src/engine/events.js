@@ -1,9 +1,10 @@
 // Event engine. Player events become popups (game pauses); AI picks by weight.
 import { EVENTS as BASE } from '../data/events.js';
 import { RANDOM_EVENTS } from '../data/events_random.js';
+import { MORE_EVENTS } from '../data/events_more.js';
 // the reference's random events replace the older generic ones of the same kind
 const REPLACED = new Set(['harvest', 'plague', 'comet', 'scandal']);
-export const EVENTS = [...BASE.filter(e => !REPLACED.has(e.id)), ...RANDOM_EVENTS];
+export const EVENTS = [...BASE.filter(e => !REPLACED.has(e.id)), ...RANDOM_EVENTS, ...MORE_EVENTS];
 const tagHash = t => [...t].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0;
 function pulse(S, n, kind) {
   const pool = EVENTS.filter(ev => ev.pulse === kind && (!ev.group || (n.ideas?.groups || []).some(g => ev.group.includes(g.id) && g.taken > 0)) && (!ev.trigger || ev.trigger(S, n, E)));
@@ -20,7 +21,9 @@ export function eventsMonth(S) {
   const m = S.date.y * 12 + S.date.m;
   for (const n of alive(S)) { const h = tagHash(n.tag);
     if ((m + h) % 24 === 0 && S.rng() < 0.6) pulse(S, n, 'bi');
-    if ((m + h) % 60 === 30 && n.ideas?.groups?.some(g => g.taken > 0)) pulse(S, n, 'five'); }
+    if ((m + h) % 60 === 30 && n.ideas?.groups?.some(g => g.taken > 0)) pulse(S, n, 'five');
+    if ((m + h) % 36 === 12 && S.rng() < 0.7) pulse(S, n, 'prov'); // a province event about every three to four years
+    if (S.rng() < 1 / 36 && S.wars.some(w => w.att.includes(n.tag) || w.def.includes(n.tag))) pulse(S, n, 'war'); }
   for (const ev of EVENTS) {
     if (ev.date) {
       if (S.flags['ev_' + ev.id] || S.date.y < ev.date.y || (S.date.y === ev.date.y && S.date.m < ev.date.m)) continue;
@@ -42,12 +45,16 @@ export function eventsMonth(S) {
   }
 }
 function fire(S, ev, n) {
-  if (n.tag === S.player) { S.popups.push({ type: 'event', id: ev.id, tag: n.tag, title: ev.title, text: ev.text, options: ev.options.map(o => o.t) }); return; }
+  // province events pick their province first; it is passed to the text and to each option
+  const pid = ev.pick ? ev.pick(S, n) : null; if (ev.pick && pid == null) return;
+  const P = pid != null ? S.provinces[pid] : null, text = typeof ev.text === 'function' ? ev.text(S, n, P) : ev.text;
+  if (n.tag === S.player) { S.popups.push({ type: 'event', id: ev.id, tag: n.tag, title: ev.title, text, prov: pid, options: ev.options.map(o => o.t) }); return; }
   const w = ev.options.map(o => o.ai ?? 1), tot = w.reduce((a, b) => a + b, 0); let r = S.rng() * tot, k = 0;
   for (; k < w.length - 1; k++) if ((r -= w[k]) <= 0) break;
-  ev.options[k].fx(S, n, makeEffects(S));
+  ev.options[k].fx(S, n, makeEffects(S), P);
 }
 export function resolveEvent(S, popup, choice) {
   const ev = EVENTS.find(e => e.id === popup.id); const n = S.nations[popup.tag];
-  if (ev && n) ev.options[choice].fx(S, n, makeEffects(S));
+  const P = popup.prov != null ? S.provinces[popup.prov] : null;
+  if (ev && n && (!ev.pick || (P && P.own === n.tag))) ev.options[choice].fx(S, n, makeEffects(S), P);
 }

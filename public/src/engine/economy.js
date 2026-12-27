@@ -197,6 +197,7 @@ function nationMonth(S, n) {
   n.overLimit = overFrac;
   const inc = tax + prod + trade + court, exp = army + navy + fortCost + interest + tribute + advisors;
   n.income = { tax, prod, trade, court, advisors, army, navy, forts: fortCost, interest, tribute, net: inc - exp, gross: inc };
+  n.startIncome ??= inc; // missions that ask for income growth measure from here
   n.treasury += inc - exp;
   // gold mines inflate in proportion to how much of the income they are (a mine-rich realm can reach a few % a year)
   let goldInc = 0; if (gold) for (const id of ids) { const p = S.provinces[id]; if (p.g === 'gold') goldInc += p.d[1] * 0.6 * (1 - autonomy(p, n.tag)) / 12; }

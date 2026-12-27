@@ -251,7 +251,7 @@ export function missionaryMonth(S, n) {
   const p = S.provinces[m.prov]; if (!p || p.own !== n.tag || p.r === n.rel || S.cors?.some(c => c.id === m.prov && !c.done)) { n.missionary = null; return; }
   n.treasury -= 1;
   m.progress += Math.max(0.01, 0.03 + mod(n, 'missionary') - devOf(p) * 0.001);
-  if (m.progress >= 1) { p.r = n.rel; n.missionary = null; if (n.tag === S.player) log(S, `${p.name} has converted to our faith.`, n.tag); }
+  if (m.progress >= 1) { p.r = n.rel; n.missionary = null; n.converted = (n.converted || 0) + 1; if (n.tag === S.player) log(S, `${p.name} has converted to our faith.`, n.tag); }
 }
 
 // ---------------- AI ----------------

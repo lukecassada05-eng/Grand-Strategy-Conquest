@@ -3,6 +3,8 @@
 import { MISSIONS, GENERIC } from '../data/missions.js';
 import { EU4_TREES, EU4_TREE_OF } from '../data/missions_1444.js';
 import { areaShare, addMod, log, alive, provsOf, devOf, opinion, mod } from './core.js';
+import { crownland, ageOf } from './lategame.js';
+import { fleetsOf } from './navy.js';
 import { regimentsOf, forceLimit, tradeView } from './economy.js';
 import { navalForceLimit } from './navy.js';
 
@@ -23,6 +25,9 @@ const listN = a => a.length <= 3 ? a.join(', ') : `${a.slice(0, 3).join(', ')} a
 const shipsOf = (S, n, type) => Object.values(S.fleets || {}).filter(f => f.owner === n.tag).reduce((s, f) => s + f.ships.filter(x => !type || x.type === type).length, 0);
 const homeRegion = (S, n, pre) => { const R = S._eu4reg ||= {}; const cap = n.capital; const key = pre + cap;
   if (!(key in R)) { R[key] = null; for (const [k, ids] of Object.entries(S.areas)) if (k.startsWith(pre) && ids.includes(cap)) { R[key] = k; break; } } return R[key]; };
+const PAGAN = new Set(['animism', 'shamanism', 'totemism', 'inti', 'nahuatl', 'mesoamerican_religion', 'norse_pagan_reformed', 'tengri_pagan_reformed', 'dreamtime', 'west_african_pagan_reformed', 'zun_pagan_reformed']);
+const regsOf = (S, tag) => Object.values(S.armies).filter(a => a.owner === tag).flatMap(a => a.regs);
+const whichText = f => f.map(([t, v]) => t === 'rel' ? 'follow our faith' : t === 'core' ? 'are cores' : t === 'dev' ? `have ${v}+ development` : t === 'goods' ? `produce ${v.map(nice).join(' or ')}` : t === 'bld' ? `have a ${v.map(nice).join(' or ')}` : t === 'coast' ? 'are ports' : t === 'in' ? `are in ${v.slice(2)}` : '').filter(Boolean).join(', ') || 'qualify';
 export function condCheck(S, n, c) {
   const nm = t => S.nations[t]?.name || t, [k] = c;
   switch (k) {
@@ -48,6 +53,28 @@ export function condCheck(S, n, c) {
     case 'ships': { const t = shipsOf(S, n, c[2] || null); return { text: `At least ${c[1]} ${c[2] ? c[2] + ' ' : ''}ships (now ${t})`, ok: t >= c[1] }; }
     case 'buildings': { const t = provsOf(S, n.tag).reduce((s, id) => s + Object.keys(S.provinces[id].bld).length, 0); return { text: `At least ${c[1]} buildings (now ${t})`, ok: t >= c[1] }; }
     case 'bldN': { const t = provsOf(S, n.tag).filter(id => S.provinces[id].bld[c[2]]).length; return { text: `${c[1]} provinces with a ${nice(c[2])} (now ${t})`, ok: t >= c[1] }; }
+    case 'crownland': { const v = Math.round(crownland(n)); return { text: `Crown land ${c[1]}% (now ${v}%)`, ok: v >= c[1] }; }
+    case 'absolutism': return { text: `Absolutism ${c[1]} (now ${Math.round(n.absolutism || 0)})`, ok: (n.absolutism || 0) >= c[1] };
+    case 'professionalism': return { text: `Army professionalism ${c[1]}% (now ${Math.round(n.professionalism || 0)}%)`, ok: (n.professionalism || 0) >= c[1] };
+    case 'innovativeness': return { text: `Innovativeness ${c[1]} (now ${Math.round(n.innovativeness || 0)})`, ok: (n.innovativeness || 0) >= c[1] };
+    case 'maxUnrest': { const bad = provsOf(S, n.tag).filter(id => (S.provinces[id].unrest || 0) >= c[1]).length; return { text: `No province with ${c[1]}+ unrest (now ${bad})`, ok: !bad }; }
+    case 'noDisaster': return { text: 'No ongoing disaster', ok: !n.disaster };
+    case 'papal': return { text: 'Be the papal controller', ok: S.papacy?.controller === n.tag };
+    case 'ships': { const v = fleetsOf(S, n.tag).reduce((s, f) => s + f.ships.length, 0); return { text: `Have ${c[1]} ships (now ${v})`, ok: v >= c[1] }; }
+    case 'navalFL': { const v = Math.round(navalForceLimit(S, n)); return { text: `Naval force limit ${c[1]} (now ${v})`, ok: v >= c[1] }; }
+    case 'mercs': { const v = regsOf(S, n.tag).filter(r => r.merc).length; return { text: `Have ${c[1]} mercenary regiments (now ${v})`, ok: v >= c[1] }; }
+    case 'armyFL': { const fl = forceLimit(S, n) || 1, v = Math.round(regsOf(S, n.tag).length / fl * 100); return { text: `Army at ${c[1]}% of the force limit (now ${v}%)`, ok: v >= c[1] }; }
+    case 'estateLoyalty': { const e = n.estates?.[c[1]], v = Math.round(e?.loyalty ?? 0); return { text: `${nice(c[1])} loyalty ${c[2]} (now ${e ? v : 'no such estate'})`, ok: !!e && v >= c[2] }; }
+    case 'age': { const a = ageOf(S.date.y); return { text: `It is the age of ${c[1].join(' or ')} (now ${a.name})`, ok: c[1].some(x => a.id.startsWith(x)) }; }
+    case 'converted': return { text: `Convert ${c[1]} provinces (now ${n.converted || 0})`, ok: (n.converted || 0) >= c[1] };
+    case 'incomeGrowth': { const b = n.startIncome || 1, v = Math.round(((n.income?.gross || 0) / b - 1) * 100); return { text: `Raise monthly income by ${c[1]}% since the start (now ${v}%)`, ok: v >= c[1] }; }
+    case 'notPagan': return { text: 'Not of a pagan faith', ok: !PAGAN.has(n.rel) };
+    case 'infidelProvs': { const v = provsOf(S, n.tag).filter(id => S.provinces[id].r !== n.rel).length; return { text: `Own ${c[1]} provinces of other faiths (now ${v})`, ok: v >= c[1] }; }
+    case 'adultRuler': return { text: 'Not in a regency', ok: !n.ruler || (n.ruler.age ?? 30) >= 16 };
+    case 'subjectsN': return condCheck(S, n, ['subjects', c[1]]);
+    case 'provsWhich': { const f = c[2], ok = id => { const p = S.provinces[id]; return f.every(([t, v]) => t === 'rel' ? p.r === n.rel : t === 'core' ? p.cores.includes(n.tag) : t === 'dev' ? devOf(p) >= v
+        : t === 'goods' ? v.includes(p.g) : t === 'bld' ? v.some(b => p.bld[b]) : t === 'coast' ? !!p.coast : t === 'in' ? (S.areas[v] ? S.areas[v].includes(id) : true) : true); };
+      const v = provsOf(S, n.tag).filter(ok).length; return { text: `Own ${c[1]} provinces that ${whichText(f)} (now ${v})`, ok: v >= c[1] }; }
     case 'subjects': { const t = alive(S).filter(x => x.subjectOf === n.tag && x.subjectType !== 'tributary').length; return { text: `Have ${c[1]} subjects (now ${t})`, ok: t >= c[1] }; }
     case 'allies': return { text: `Have ${c[1]} allies (now ${n.allies.length})`, ok: n.allies.length >= c[1] };
     case 'marriages': return { text: `${c[1]} royal marriages (now ${n.marriages?.length || 0})`, ok: (n.marriages?.length || 0) >= c[1] };

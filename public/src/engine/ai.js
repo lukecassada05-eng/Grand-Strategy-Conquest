@@ -160,6 +160,9 @@ function war(S, n) {
   if (n.stab < 0 || n.warExhaustion > 3 || n.manpower < n.maxManpower * 0.5 || n.treasury < 0 || n.loans.length > 2) return;
   // a conservative AI: six years of peace after a war, rarely a new war within eight years of the last
   if (S.day - (n.ai.lastPeace || -9999) < 365 * 6) return;
+  // EU4's AI stops expanding while it digests: no new war above 25% overextension, and only for a rival above 10%
+  if ((n.overextension || 0) > 25) return;
+  const digesting = (n.overextension || 0) > 10;
   if (S.day - (n.ai.lastWar || -9999) < 365 * 8 && S.rng() < 0.9) return;
   const mt = missionTargets(S, n), mom = n.ai.momentum || {};
   const areaW = new Map(mt); for (const [a, w] of Object.entries(mom)) areaW.set(a, (areaW.get(a) || 0) + w * CONFIG.ai.historicalWeight);
@@ -178,6 +181,7 @@ function war(S, n) {
     if (target !== t && (n.allies.includes(target) || hasTruce(S, n.tag, target))) continue;
     const cb = casusBelli(S, n.tag, t);
     if (!cb) continue;
+    if (digesting && !n.rivals.includes(t)) continue;
     let value = 0;
     for (const id of provsOf(S, t)) {
       const p = S.provinces[id]; const d = devOf(p);
@@ -193,7 +197,7 @@ function war(S, n) {
     const need = CONFIG.ai.warRatio * pers.war * (sengoku ? 0.6 : 1) * (mod(n, 'siege') > 0 ? 0.85 : 1) * (t === S.player ? 1.15 : 1) * ((n.ae && Object.values(S.nations).some(x => x.alive && (x.ae?.[n.tag] || 0) > 35)) ? 1.3 : 1);
     if (ratio < need) continue;
     if ([...ex.defenders.keys()].some(d => S.nations[d]?.rank && S.nations[d].rank <= 3 && ex.defenders.get(d) > 0.5) && ratio < need * 1.5) continue;   // a great power likely to defend: only with a clear edge
-    const v = value * (sengoku ? 4 : 1) * Math.min(3, ratio) / (1 + distTags(S, n.tag, t) / 1500) * (HIST_FRIENDS[n.tag + '|' + t] ?? 1) * (S.histFriends?.[n.tag + '|' + t] ? 0.2 : 1) * (S.histRivals?.[n.tag + '|' + t] ? 1.5 : 1);
+    const v = value * (sengoku ? 4 : 1) * Math.min(3, ratio) / (1 + distTags(S, n.tag, t) / 1500) * (HIST_FRIENDS[n.tag + '|' + t] ?? 1) * (S.histFriends?.[n.tag + '|' + t] ? 0.2 : 1) * (S.histRivals?.[n.tag + '|' + t] ? 1.5 : 1) * (n.rivals.includes(t) || n.rivals.includes(target) ? 1.6 : 1) * (T.allies.some(a => n.rivals.includes(a)) ? 1.2 : 1);
     if (v > bv) { bv = v; best = { t, cb }; }
   }
   if (best && bv > 18 && !hreForbidsWar(S, n.tag, best.t) && !shogunForbidsWar(S, n.tag, best.t)) declareWar(S, n.tag, best.t, best.cb);

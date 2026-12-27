@@ -320,7 +320,9 @@ export function diplomacyYear(S) {
     if (['tributary', 'march', 'colony'].includes(n.subjectType)) continue; // colonial nations cannot be annexed
     // AI overlords want their subjects: vassals and appanages after 10 years, personal unions after 50 (EU4 rules)
     const limit = n.subjectType === 'union' ? 50 : 10;
-    if (n.subjectSince >= limit && !atWar(S, o.tag) && freeDiplomats(o) > 0 && o.pts.dip > 60 && !o.annexes?.some(a => a.tag === n.tag)) startAnnex(S, o, n.tag);
+    // steadier, like EU4's AI: one annexation at a time, not every year, and large vassals are kept as vassals for longer
+    const big = n.dev > o.dev * 0.35 ? 2 : 1;
+    if (n.subjectSince >= limit * big && !atWar(S, o.tag) && freeDiplomats(o) > 0 && o.pts.dip > 60 && !(o.annexes?.length) && S.rng() < 0.4) startAnnex(S, o, n.tag);
   }
 }
 
